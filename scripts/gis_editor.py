@@ -7,10 +7,7 @@ from pathlib import Path
 import sys
 import time
 import traceback
-import tkinter as tk
-from tkinter import ttk, filedialog, messagebox
 
-from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.text import Text
 from matplotlib.legend import Legend
@@ -23,13 +20,28 @@ from transport import Mailbox, send
 from session_lock import SessionLock
 
 
-class PreviewToolbar(NavigationToolbar2Tk):
-    # Data/extent changes are semantic edits, not untracked navigation edits.
-    toolitems = tuple(item for item in NavigationToolbar2Tk.toolitems if item[3] not in {'pan', 'zoom', 'save_figure', 'configure_subplots'})
+def _require_tk():
+    try:
+        import tkinter as tk
+        from tkinter import ttk, filedialog, messagebox
+        from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
+    except ImportError as exc:
+        raise RuntimeError("Tkinter is unavailable in this Python environment; GUI requires Tk (render/send work headlessly)") from exc
+    return tk, ttk, filedialog, messagebox, FigureCanvasTkAgg, NavigationToolbar2Tk
+
+
+def _make_preview_toolbar(toolbar_cls, canvas, parent):
+    class PreviewToolbar(toolbar_cls):
+        # Data/extent changes are semantic edits, not untracked navigation edits.
+        toolitems = tuple(item for item in toolbar_cls.toolitems if item[3] not in {'pan', 'zoom', 'save_figure', 'configure_subplots'})
+
+    return PreviewToolbar(canvas, parent, pack_toolbar=False)
 
 
 class Editor:
     def __init__(self, root, scene, folder, spec):
+        tk, ttk, filedialog, messagebox, FigureCanvasTkAgg, NavigationToolbar2Tk = _require_tk()
+        self._filedialog, self._messagebox = filedialog, messagebox
         self.root, self.scene, self.folder, self.spec = root, scene, Path(folder), spec
         self.root.title("GIS 出图编辑器 — " + self.folder.name)
         self.root.geometry("1160x780")
@@ -67,7 +79,7 @@ class Editor:
         self.canvas = FigureCanvasTkAgg(scene.figure, master=left)
         self.canvas.draw()
         self.canvas.get_tk_widget().pack(fill="both", expand=True)
-        self.toolbar = PreviewToolbar(self.canvas, left, pack_toolbar=False)
+        self.toolbar = _make_preview_toolbar(NavigationToolbar2Tk, self.canvas, left)
         self.toolbar.update(); self.toolbar.pack(fill="x")
         self.canvas.mpl_connect("button_press_event", self.press)
         self.canvas.mpl_connect("motion_notify_event", self.motion)
@@ -110,7 +122,7 @@ class Editor:
             self.save(silent=True)
             self.canvas.draw_idle()
             self.status.set(f"已修改 {self.selected}.{prop}；版本 {self.scene.revision}")
-        except Exception as exc: messagebox.showerror("修改未应用", str(exc), parent=self.root)
+        except Exception as exc: self._messagebox.showerror("修改未应用", str(exc), parent=self.root)
 
     def press(self, event):
         if event.button != 1 or self.toolbar.mode or event.x is None: return
@@ -165,7 +177,7 @@ class Editor:
             self.scene.edit([{"target": d["key"], "properties": {"position": d["last"]}}])
             self.save(silent=True); self.populate_value()
             self.status.set(f"已移动 {d['key']}；版本 {self.scene.revision}")
-        except Exception as exc: messagebox.showerror("移动未应用", str(exc), parent=self.root)
+        except Exception as exc: self._messagebox.showerror("移动未应用", str(exc), parent=self.root)
 
     def history(self, operation):
         try:
@@ -175,28 +187,28 @@ class Editor:
 
     def audit(self):
         audit = self.scene.audit()
-        messagebox.showinfo("检查范围：布局预检，不代表科学/发布合规认证",
+        self._messagebox.showinfo("检查范围：布局预检，不代表科学/发布合规认证",
                             "图幅：" + " × ".join(str(x) for x in audit["checklist"]["figure_size_mm"]) + " mm\n" +
                             ("\n".join(audit["issues"]) or "注册文字/图例未发现裁切重叠。") +
                             "\n人工复核：" + "、".join(audit["checklist"]["manual_review"]), parent=self.root)
 
     def save_style(self):
-        path = filedialog.asksaveasfilename(parent=self.root, defaultextension=".json", title="保存外观模板", filetypes=[("JSON", "*.json")])
+        path = self._filedialog.asksaveasfilename(parent=self.root, defaultextension=".json", title="保存外观模板", filetypes=[("JSON", "*.json")])
         if not path: return
-        shared = messagebox.askyesno("统一色标", "是否在模板中包含连续指标的色标范围？仅在指标含义和单位相同时共享。", parent=self.root)
+        shared = self._messagebox.askyesno("统一色标", "是否在模板中包含连续指标的色标范围？仅在指标含义和单位相同时共享。", parent=self.root)
         try: write_json(path, self.scene.style_template(shared))
-        except Exception as exc: messagebox.showerror("模板保存失败", str(exc), parent=self.root)
+        except Exception as exc: self._messagebox.showerror("模板保存失败", str(exc), parent=self.root)
 
     def load_style(self):
-        path = filedialog.askopenfilename(parent=self.root, title="应用外观模板", filetypes=[("JSON", "*.json")])
+        path = self._filedialog.askopenfilename(parent=self.root, title="应用外观模板", filetypes=[("JSON", "*.json")])
         if not path: return
         try:
             template = read_json(path)
-            shared = bool(template.get("includes_color_scale")) and messagebox.askyesno("统一色标", "模板包含色标范围。已确认两图的指标含义、单位一致，并应用该范围？", parent=self.root)
+            shared = bool(template.get("includes_color_scale")) and self._messagebox.askyesno("统一色标", "模板包含色标范围。已确认两图的指标含义、单位一致，并应用该范围？", parent=self.root)
             self.scene.apply_style_template(template, self.scene.revision, shared)
             self.save(silent=True); self.canvas.draw_idle()
             if self.selected: self.populate_value()
-        except Exception as exc: messagebox.showerror("模板未应用", str(exc), parent=self.root)
+        except Exception as exc: self._messagebox.showerror("模板未应用", str(exc), parent=self.root)
 
     def save(self, silent=False):
         import matplotlib
@@ -214,18 +226,18 @@ class Editor:
     def export(self):
         try: dpi = finite(float(self.export_dpi.get()), "dpi", 36, 1200)
         except ValueError as exc:
-            messagebox.showerror("DPI 无效", str(exc), parent=self.root); return
-        path = filedialog.asksaveasfilename(parent=self.root, initialdir=self.folder, defaultextension=".png",
+            self._messagebox.showerror("DPI 无效", str(exc), parent=self.root); return
+        path = self._filedialog.asksaveasfilename(parent=self.root, initialdir=self.folder, defaultextension=".png",
                   filetypes=[("TIFF", "*.tif *.tiff"), ("PNG", "*.png"), ("JPEG", "*.jpg *.jpeg"), ("PDF", "*.pdf"), ("SVG", "*.svg")], title="导出成图（保留实际图幅尺寸）")
         if not path: return
         try:
             overwrite = False
             if Path(path).exists() or Path(path + ".manifest.json").exists():
-                overwrite = messagebox.askyesno("确认替换", "将替换所选成图及对应来源记录，是否继续？", parent=self.root)
+                overwrite = self._messagebox.askyesno("确认替换", "将替换所选成图及对应来源记录，是否继续？", parent=self.root)
                 if not overwrite: return
             result = self.scene.export(path, dpi=dpi, overwrite=overwrite)
             self.save(silent=True); self.status.set("已导出：" + result["path"])
-        except Exception as exc: messagebox.showerror("导出失败", str(exc), parent=self.root)
+        except Exception as exc: self._messagebox.showerror("导出失败", str(exc), parent=self.root)
 
     def poll(self):
         try:
@@ -250,6 +262,7 @@ def acquire_lock(folder):
 
 
 def gui(folder, spec_path=None, trusted=False):
+    tk, *_ = _require_tk()
     lock = acquire_lock(folder)
     try:
         spec = None
@@ -265,6 +278,7 @@ def gui(folder, spec_path=None, trusted=False):
 
 
 def welcome():
+    tk, ttk, filedialog, messagebox, *_ = _require_tk()
     root = tk.Tk(); root.title("GIS 出图编辑器"); root.geometry("650x350")
     box = ttk.Frame(root, padding=24); box.pack(fill="both", expand=True)
     ttk.Label(box, text="GIS 出图编辑器", font=("Microsoft YaHei", 18, "bold")).pack(anchor="w", pady=10)
@@ -314,7 +328,12 @@ def main():
     try:
         if args.action == "doctor":
             import matplotlib, geopandas, rasterio, pyproj
-            print(json.dumps({"ok": True, "python": sys.version, "matplotlib": matplotlib.__version__, "geopandas": geopandas.__version__, "rasterio": rasterio.__version__, "pyproj": pyproj.__version__, "tk": tk.TkVersion}, ensure_ascii=False))
+            try:
+                import tkinter as tk
+                tk_version = tk.TkVersion
+            except ImportError:
+                tk_version = None
+            print(json.dumps({"ok": True, "python": sys.version, "matplotlib": matplotlib.__version__, "geopandas": geopandas.__version__, "rasterio": rasterio.__version__, "pyproj": pyproj.__version__, "tk": tk_version, "tk_available": tk_version is not None}, ensure_ascii=False))
         elif args.action == "send":
             result = send(args.session, read_json(args.command), args.timeout)
             print(json.dumps(result, ensure_ascii=False)); return 0 if result["ok"] else 1

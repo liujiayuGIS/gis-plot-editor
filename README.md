@@ -101,3 +101,7 @@ GUI 可设置 DPI；命令行可加 `--jpeg-quality 95`、`--tiff-compression ti
 ## 来源
 
 运行代码独立编写，参考 EasyPlot 的结果/表现分离与显式制图约束，不复制其 R/Python实现、底图或色带资产。详见 [来源采用](references/source-adoption.md)。
+
+## 许可证
+
+本项目代码采用 [MIT License](LICENSE)。所依赖的第三方库与用户自备地理数据仍遵守各自许可证。

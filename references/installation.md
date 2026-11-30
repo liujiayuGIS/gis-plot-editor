@@ -10,12 +10,7 @@
 npx skills add liujiayuGIS/gis-plot-editor --skill gis-plot-editor
 ```
 
-在使用 AgentBuddy 的环境，按其环境要求安装对应完整仓库：
-
-```powershell
-$env:npm_config_registry='https://bnpm.byted.org'
-npx -y agentbuddy@latest skill add liujiayuGIS/gis-plot-editor@gis-plot-editor -g -y
-```
+也可将完整仓库目录添加到宿主的 Skills 目录；不能只复制 SKILL.md。
 
 公开仓库可读取；安装 CLI/宿主权限与网络策略仍以当前 Agent 环境为准。Skill 文件安装不等于 Python 依赖已经可用。
 
