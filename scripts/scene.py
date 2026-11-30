@@ -445,9 +445,21 @@ class EditableScene:
             props = {p: v for p, v in props.items() if p != "clim" or include_color_scale}
             if set(props) - permitted: raise ValueError(f"Style includes semantic/locked properties for {key}")
             if props: patches.append({"target": key, "properties": props})
-        if not patches: raise ValueError("Style template has no applicable properties")
-        self.edit(patches, expected_revision)
-        self.export_size_inches = [x / 25.4 for x in size]
+        size_inches = [x / 25.4 for x in size]
+        size_changed = not np.allclose(self.export_size_inches, size_inches)
+        if not patches and not size_changed:
+            raise ValueError("Style template has no applicable properties")
+        if patches:
+            self.edit(patches, expected_revision)
+        else:
+            if expected_revision is not None and expected_revision != self.revision:
+                raise ValueError(f"Revision conflict: expected {expected_revision}, current {self.revision}")
+            self.undo_stack.append(self.snapshot())
+            del self.undo_stack[:-100]
+            self.redo_stack.clear()
+            self.revision += 1
+            self.log.append({"revision": self.revision, "utc": datetime.now(timezone.utc).isoformat(), "patches": []})
+        self.export_size_inches = size_inches
         self.log[-1]["size_mm"] = size
         return self.snapshot()
 

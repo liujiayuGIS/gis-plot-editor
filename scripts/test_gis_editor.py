@@ -229,5 +229,53 @@ class EditorTests(unittest.TestCase):
         self.scene.edit([{"target": "title", "properties": {"position": [2, 2]}}])
         self.assertTrue(any("Clipped" in x for x in self.scene.audit()["issues"]))
 
+    def test_continuous_and_missing_layer_guards_and_clean_default_layout(self):
+        path = self.path / "missing_guard.geojson"
+        gpd.GeoDataFrame({"value": [10., np.nan, 100.]},
+                        geometry=[Point(114, 22.5), Point(114.1, 22.6), Point(114.2, 22.55)], crs=4326).to_file(path)
+        scene = build_scene({"display_crs": "EPSG:32650", "title": "Default layout check", "font": "DejaVu Sans",
+                             "layers": [{"id": "sites", "path": str(path), "field": "value", "encoding": "continuous", "units": "score"}]})
+        with self.assertRaises(ValueError):
+            scene.edit([{"target": "layer.sites.0", "properties": {"facecolor": "red"}}])
+        self.assertIn("layer.sites.1", scene.objects)
+        for prop, val in (("facecolor", "red"), ("cmap", "plasma"), ("clim", [0, 50])):
+            with self.assertRaises(ValueError):
+                scene.edit([{"target": "layer.sites.1", "properties": {prop: val}}])
+        issues = scene.audit()["issues"]
+        self.assertFalse(any("Furniture overlap" in x or "Clipped furniture" in x for x in issues), issues)
+
+    def test_raster_windowed_read_with_extent(self):
+        path = self.path / "large.tif"
+        data = np.arange(200 * 200, dtype="float32").reshape(200, 200)
+        with rasterio.open(path, "w", driver="GTiff", height=200, width=200, count=1, dtype="float32", crs="EPSG:32650",
+                           transform=Affine(10, 0, 200000, 0, -10, 2502000)) as file:
+            file.write(data, 1)
+        spec = {"display_crs": "EPSG:32650", "extent": [200000, 2501500, 200500, 2502000], "font": "DejaVu Sans",
+                "layers": [{"path": str(path), "id": "dem", "resampling": "nearest", "preview_max_edge": 100, "units": "m"}]}
+        scene = build_scene(spec)
+        layer_rec = scene.provenance["layers"][0]
+        self.assertEqual(layer_rec["display_shape"], [50, 50])
+        self.assertIn("windowed_bounds", layer_rec)
+        self.assertFalse(any("preview downsampled" in w for w in scene.warnings))
+        self.assertTrue(any("viewport clips layer bounds" in w for w in scene.warnings))
+
+    def test_explicit_invalid_clim_and_label_font_check(self):
+        spec = self.vector()
+        spec["layers"][0]["clim"] = [10, 10]
+        with self.assertRaises(ValueError):
+            build_scene(spec)
+        cat_spec = self.vector(categorical=True)
+        cat_spec["title"] = "English Title"
+        cat_spec["font"] = "DejaVu Sans"
+        cat_spec["layers"][0]["missing_label"] = "缺失值"
+        # Put a Chinese category label on a Latin-only font to verify full-text glyph checking.
+        path = self.path / "zh_cat.geojson"
+        gpd.GeoDataFrame({"class": ["中文类别"]}, geometry=[Point(114, 22.5)], crs=4326).to_file(path)
+        bad_font_spec = {"display_crs": "EPSG:32650", "title": "English Title", "font": "DejaVu Sans",
+                         "layers": [{"id": "sites", "path": str(path), "field": "class", "encoding": "categorical",
+                                     "categories": ["中文类别"], "colors": {"中文类别": "#367ca4"}}]}
+        with self.assertRaises(ValueError):
+            build_scene(bad_font_spec)
+
 
 if __name__ == "__main__": unittest.main(verbosity=2)

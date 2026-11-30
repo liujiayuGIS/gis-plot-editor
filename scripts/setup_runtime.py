@@ -58,7 +58,7 @@ def main():
              "--hidden-import", "geopandas", "--hidden-import", "pyogrio", "--hidden-import", "rasterio._features",
              "--collect-submodules", "rasterio", "--collect-data", "pyproj", "--collect-data", "rasterio",
              "--copy-metadata", "matplotlib", "--copy-metadata", "numpy", "--copy-metadata", "geopandas",
-             "--copy-metadata", "rasterio", "--copy-metadata", "pyproj",
+             "--copy-metadata", "rasterio", "--copy-metadata", "pyproj", "--copy-metadata", "Pillow",
              SKILL / "scripts/launch_gui.py"])
     if args.register_app:
         app = (args.output_dir / "GisPlotEditor" / "GisPlotEditor.exe").resolve()

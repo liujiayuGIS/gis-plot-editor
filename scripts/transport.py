@@ -69,7 +69,8 @@ class Mailbox:
             if path.stem in self.scene.processed_requests:
                 receipt = self.scene.processed_requests[path.stem]
                 write_json(answer, receipt)
-                close |= bool(receipt.get("result", {}).get("close"))
+                # Do not re-trigger close when recreating a missing response from a
+                # previous session's already-committed close command.
                 continue
             try:
                 if path.stat().st_size > 1024 * 1024: raise ValueError("Command exceeds 1 MB")
@@ -98,7 +99,9 @@ class Mailbox:
             # A response-write error must not turn a committed success into a failure.
             # The persisted receipt will recreate the missing response on the next poll.
             write_json(answer, receipt)
-            close |= bool(result.get("close"))
+            if result.get("close"):
+                close = True
+                break
         self.heartbeat()
         return close
 

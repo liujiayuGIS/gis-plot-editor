@@ -245,5 +245,23 @@ class CoreTests(unittest.TestCase):
         self.assertFalse(payload["out"]["tk_available"])
         self.assertIn("Tk", payload["gui_err"] or "")
 
+    def test_style_template_size_only_change_and_undo(self):
+        self.scene.apply_style_template({"version": 1, "size_mm": [85, 65], "objects": {}}, expected_revision=0)
+        np.testing.assert_allclose(self.scene.export_size_inches, [85 / 25.4, 65 / 25.4])
+        self.assertEqual(self.scene.revision, 1)
+        self.scene.undo()
+        np.testing.assert_allclose(self.scene.export_size_inches, [3.0, 2.5])
+        with self.assertRaises(ValueError):
+            self.scene.apply_style_template({"version": 1, "size_mm": [3.0 * 25.4, 2.5 * 25.4], "objects": {}}, expected_revision=self.scene.revision)
+
+    def test_close_receipt_replay_does_not_close_reopened_session(self):
+        box = Mailbox(self.path, self.scene, {})
+        rid = "d" * 32
+        write_json(self.path / "commands" / (rid + ".json"), {"op": "close"})
+        self.scene.processed_requests[rid] = {"ok": True, "result": {"close": True, "revision": 0}}
+        should_close = box.process()
+        self.assertFalse(should_close)
+        self.assertTrue(read_json(self.path / "responses" / (rid + ".json"))["ok"])
+
 
 if __name__ == "__main__": unittest.main(verbosity=2)
