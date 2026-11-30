@@ -29,12 +29,12 @@ python scripts/setup_runtime.py --install
 
 ## 功能
 
-- 直接读取 GeoJSON、Shapefile、GeoPackage、GeoTIFF；也能接入已有可信 Python Figure 工厂。
-- 持续保留 Figure 与语义 Artist 注册表，微调标题、字体、图例、色标、图框、透明度等。
-- 本地 Tk 对象列表、属性编辑与拖拽；Agent 使用白名单 JSON 的文件式命令，无网络服务。
+- 直接读取 GeoJSON、Shapefile、GeoPackage、GeoTIFF（单波段连续/分级设色与 3 波段 RGB 底图）；也能接入已有可信 Python Figure 工厂。
+- 持续保留 Figure 与语义 Artist 注册表，微调标题、字体、图例、色标、图框、透明度，以及经纬网、度分标注和可整体平移/改色的复合指北针与比例尺。
+- 本地 Tk 桌面端支持对象列表、枚举下拉与选色器、快捷键（`Ctrl/Cmd+Z`、`Ctrl/Cmd+S`）、拖拽与导出选项；Agent 使用白名单 JSON 的文件式命令（支持 `--command` / stdin / `--json`）及 `status` 状态查询，无网络服务。
 - revision 冲突检测，撤销/重做、关闭恢复、输入哈希检查；系统级会话锁和随状态原子保存的命令回执。
-- 源/显示 CRS 分开、缺失/冲突门禁、图层重投影、NoData、分级/图例一致性、局部比例尺/真北预检。
-- TIFF/PNG/JPEG/PDF/SVG 固定物理图幅导出与 provenance manifest；DPI、JPEG 质量、TIFF 无损压缩与透明背景选项。
+- 源/显示 CRS 分开、缺失/冲突门禁、图层重投影、NoData、大栅格 `extent` 窗口读取、分级/图例一致性、局部比例尺/真北预检。
+- TIFF/PNG/JPEG/PDF/SVG 固定物理图幅导出与 provenance manifest；DPI、JPEG 质量、TIFF 无损压缩与透明背景选项（GUI 与 CLI 均支持）。
 - 点/线/面图例、连续变量缺失值图例、色标截断数量检查，以及按对象 ID 复用的外观模板。
 
 自然语言由调用该 Skill 的 Agent 理解；运行时不带额外 LLM、不需要另一个 Agent 或模型 Key。
@@ -80,7 +80,7 @@ python scripts/gis_editor.py doctor
 | PDF | `.pdf` | 矢量图形与嵌入字体；栅格图层仍为栅格 |
 | SVG | `.svg` | 矢量图形与文字；接收端需安装对应字体 |
 
-GUI 可设置 DPI；命令行可加 `--jpeg-quality 95`、`--tiff-compression tiff_lzw`、`--transparent`。每个成图旁生成 `.manifest.json`，保存物理图幅、DPI、格式、选项、输入哈希和最终尺寸下的检查结果。TIFF 是排版成图，不包含 GeoTIFF 地理配准。
+GUI 可设置 DPI、JPEG 质量、TIFF 压缩与透明背景；命令行可加 `--jpeg-quality 95`、`--tiff-compression tiff_lzw`、`--transparent`、`--overwrite`。每个成图旁生成 `.manifest.json`，保存物理图幅、DPI、格式、选项、输入哈希和最终尺寸下的检查结果。TIFF 是排版成图，不包含 GeoTIFF 地理配准。
 
 ## 多幅论文图统一样式
 
@@ -92,7 +92,7 @@ GUI 可设置 DPI；命令行可加 `--jpeg-quality 95`、`--tiff-compression ti
 
 - PNG 不能恢复原始指标或 Figure 对象，需数据/源码或保存的场景。
 - 复杂多面板/插图通过 factory；多个连续主题、分类栅格和跨日界线须显式适配。
-- 真北/比例尺等复合元素不支持拆开自由拖拽。
+- 真北/比例尺作为复合对象支持整体平移、改色、字号与显隐，不支持拆开独立拖拽，移动时仍复核真北方向与局部测地误差。
 - 数据几何/指标默认锁定；投影、范围、分级语义变更建立新配置，不是装饰补丁。
 - 栅格预览可限采样尺寸；高 DPI 不自动恢复原始栅格细节。
 - 工厂只能执行自己编写或已审查的可信本地代码；列出全部数据依赖以支持哈希检查。

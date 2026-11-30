@@ -10,11 +10,12 @@ import numpy as np
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.colors import Normalize, BoundaryNorm, ListedColormap
-from matplotlib import colormaps
+from matplotlib import colormaps, colors as mpl_colors
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
+from matplotlib.ticker import FuncFormatter
 
-from scene import EditableScene, choose_font, file_hash, finite, font_check, vector
+from scene import CompositeFurniture, EditableScene, choose_font, file_hash, finite, font_check, vector
 
 
 def resolve_path(path, base):
@@ -85,6 +86,34 @@ def legend_handles(geometry_types, color, label, linewidth=.8, point_size=20):
     return handles
 
 
+def _parse_breaks(layer, cmap_name):
+    raw = layer.get("breaks")
+    if not isinstance(raw, list) or len(raw) < 2:
+        raise ValueError("Classified encoding requires breaks with at least 2 strictly increasing finite numbers")
+    breaks = [finite(v, "breaks") for v in raw]
+    if any(breaks[i] >= breaks[i + 1] for i in range(len(breaks) - 1)):
+        raise ValueError("Classified breaks must be strictly increasing")
+    n_bins = len(breaks) - 1
+    custom_colors = layer.get("colors")
+    if custom_colors is not None:
+        if not isinstance(custom_colors, list) or len(custom_colors) != n_bins:
+            raise ValueError(f"Classified colors must be a list of {n_bins} colours matching breaks")
+        for c in custom_colors:
+            if not mpl_colors.is_color_like(c):
+                raise ValueError(f"Invalid classified colour: {c}")
+        cmap_obj = ListedColormap(custom_colors)
+    else:
+        cmap_obj = colormaps[cmap_name].resampled(n_bins)
+    return breaks, cmap_obj, BoundaryNorm(breaks, ncolors=n_bins), custom_colors is not None
+
+
+def _format_degree(value, pos_hemisphere, neg_hemisphere):
+    if abs(value) < 1e-9:
+        return "0°"
+    hemi = pos_hemisphere if value > 0 else neg_hemisphere
+    return f"{abs(value):g}°{hemi}"
+
+
 def _resolve_clim(layer, data_min, data_max, lid, notices):
     if "clim" in layer and layer["clim"] is not None:
         low, high = vector(layer["clim"], 2, "clim")
@@ -131,6 +160,24 @@ def build_gis(spec):
     ax = fig.add_axes([.10, .14, .64, .72])
     ax.set_aspect("equal", adjustable="box")
     ax.tick_params(labelsize=8, labelfontfamily=font)
+    if spec.get("gridlines"):
+        grid_cfg = spec["gridlines"]
+        if grid_cfg is True:
+            grid_cfg = {}
+        elif not isinstance(grid_cfg, dict) or set(grid_cfg) - {"color", "alpha", "linestyle", "linewidth"}:
+            raise ValueError("gridlines must be boolean or style object {color, alpha, linestyle, linewidth}")
+        g_color = grid_cfg.get("color", "#9aa5b1")
+        if not mpl_colors.is_color_like(g_color): raise ValueError(f"Invalid gridline colour: {g_color}")
+        g_style = grid_cfg.get("linestyle", "--")
+        if g_style not in {"-", "--", "-.", ":"}: raise ValueError("Invalid gridline linestyle")
+        ax.set_axisbelow(True)
+        ax.grid(True, color=g_color, alpha=finite(grid_cfg.get("alpha", 0.55), "gridlines.alpha", 0, 1),
+                linestyle=g_style, linewidth=finite(grid_cfg.get("linewidth", 0.5), "gridlines.linewidth", 0, 10))
+    if spec.get("degree_labels"):
+        if not target.is_geographic:
+            raise ValueError("degree_labels requires a geographic display_crs")
+        ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: _format_degree(v, "E", "W")))
+        ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: _format_degree(v, "N", "S")))
     x_unit = target.axis_info[0].unit_name if len(target.axis_info) > 0 else "map units"
     y_unit = target.axis_info[1].unit_name if len(target.axis_info) > 1 else x_unit
     ax.set_xlabel("Longitude (°)" if target.is_geographic else f"X ({x_unit})", fontfamily=font)
@@ -167,14 +214,14 @@ def build_gis(spec):
             kwargs = {"ax": ax, "alpha": opacity, "zorder": zorder, "edgecolor": layer.get("edgecolor", "#596673"),
                       "linewidth": finite(layer.get("linewidth", .5), "linewidth", 0, 10), "markersize": finite(layer.get("point_size", 20), "point_size", 1, 5000),
                       "aspect": None}
-            mappable = None
+            mappable, cb_kwargs, mappable_locks = None, {}, set()
             if not field:
                 projected.plot(color=layer.get("color", "#83a8b6"), **kwargs)
                 handles.extend(legend_handles(data.geom_type.unique(), layer.get("color", "#83a8b6"), layer.get("label", lid), kwargs["linewidth"], kwargs["markersize"]))
             else:
                 if field not in data: raise ValueError(f"Missing field {field}")
                 encoding = layer.get("encoding")
-                if encoding not in {"continuous", "categorical"}: raise ValueError("Field requires explicit encoding: continuous or categorical")
+                if encoding not in {"continuous", "categorical", "classified"}: raise ValueError("Field requires explicit encoding: continuous, categorical or classified")
                 values = data[field]
                 record["missing_values"] = int(values.isna().sum())
                 if encoding == "categorical":
@@ -196,16 +243,25 @@ def build_gis(spec):
                     record.update(field=field, encoding=encoding, categories=categories, colors=mapping)
                 else:
                     try: numeric = values.to_numpy(dtype=float)
-                    except (ValueError, TypeError): raise ValueError("Continuous field must be numeric")
+                    except (ValueError, TypeError): raise ValueError("Continuous/classified field must be numeric")
                     valid = numeric[np.isfinite(numeric)]
                     if not len(valid): raise ValueError("No finite metric values")
                     if np.isinf(numeric).any(): raise ValueError("Infinite metric values must be resolved explicitly")
-                    low, high = _resolve_clim(layer, valid.min(), valid.max(), lid, notices)
-                    projected.plot(column=field, cmap=cmap_name, norm=Normalize(low, high),
+                    cb_kwargs = {}
+                    mappable_locks = set()
+                    if encoding == "classified":
+                        breaks, plot_cmap, norm, has_custom_colors = _parse_breaks(layer, cmap_name)
+                        cb_kwargs = {"boundaries": breaks, "ticks": breaks}
+                        mappable_locks = {"cmap", "clim"} if has_custom_colors else {"clim"}
+                        record.update(field=field, encoding=encoding, range=[float(valid.min()), float(valid.max())], breaks=breaks, units=layer.get("units", "unspecified"))
+                    else:
+                        low, high = _resolve_clim(layer, valid.min(), valid.max(), lid, notices)
+                        plot_cmap, norm = cmap_name, Normalize(low, high)
+                        record.update(field=field, encoding=encoding, range=[float(valid.min()), float(valid.max())], clim=[low, high], units=layer.get("units", "unspecified"))
+                    projected.plot(column=field, cmap=plot_cmap, norm=norm,
                         missing_kwds={"color": layer.get("missing_color", "#d6d6d6"), "label": "No data"}, **kwargs)
                     if values.isna().any():
                         handles.extend(legend_handles(data.geom_type.unique(), layer.get("missing_color", "#d6d6d6"), layer.get("missing_label", "No data"), kwargs["linewidth"], kwargs["markersize"]))
-                    record.update(field=field, encoding=encoding, range=[float(valid.min()), float(valid.max())], clim=[low, high], units=layer.get("units", "unspecified"))
                     if not layer.get("units"): notices.append(f"{lid}: metric units unspecified; confirm before publication")
                     mappable = next((c for c in ax.collections[start:] if c.get_array() is not None), None)
             added = ax.collections[start:]
@@ -216,12 +272,14 @@ def build_gis(spec):
                     # Single-colour, categorical, and continuous NoData proxy layers
                     # must keep their colours locked so proxy legend entries never drift.
                     locked_keys[obj_key] = {'facecolor', 'edgecolor', 'cmap', 'clim'}
+                elif mappable_locks:
+                    locked_keys[obj_key] = set(mappable_locks)
             record.update(source_crs=source.to_wkt(), count=len(data), bounds=list(projected.total_bounds))
             if mappable is not None:
                 key = next(key for key, obj in objects.items() if obj is mappable)
                 cax = fig.add_axes([.77, .16 + .15 * len(colorbars), .025, .44])
                 cax.tick_params(labelsize=8, labelfontfamily=font)
-                bar = fig.colorbar(mappable, cax=cax)
+                bar = fig.colorbar(mappable, cax=cax, **cb_kwargs)
                 bar.set_label(f"{field} ({layer.get('units', 'units unspecified')})", fontfamily=font)
                 colorbars[key] = bar
                 metrics[key] = valid.copy()
@@ -231,8 +289,13 @@ def build_gis(spec):
             with rasterio.open(path) as source_file:
                 source = checked_crs(source_file.crs, layer)
                 check_geographic_bounds(source_file.bounds, source)
-                band = layer.get("band", 1)
-                if not isinstance(band, int) or isinstance(band, bool) or band < 1 or band > source_file.count: raise ValueError("Raster band out of range")
+                rgb_bands = layer.get("bands")
+                if rgb_bands is not None:
+                    if not isinstance(rgb_bands, list) or len(rgb_bands) != 3 or any(not isinstance(b, int) or isinstance(b, bool) or b < 1 or b > source_file.count for b in rgb_bands):
+                        raise ValueError("RGB raster bands must be 3 valid 1-based band indices")
+                else:
+                    band = layer.get("band", 1)
+                    if not isinstance(band, int) or isinstance(band, bool) or band < 1 or band > source_file.count: raise ValueError("Raster band out of range")
                 method = layer.get("resampling")
                 if method not in {"nearest", "bilinear"}: raise ValueError("Raster requires explicit resampling=nearest or bilinear")
                 if layer.get("encoding") == "categorical":
@@ -257,29 +320,64 @@ def build_gis(spec):
                                 src_w, src_h = int(read_window.width), int(read_window.height)
                     scale = min(1., max_edge / max(src_w, src_h))
                     h, w = max(1, round(src_h * scale)), max(1, round(src_w * scale))
-                    values = vrt.read(band, window=read_window, out_shape=(h, w), masked=True, resampling=getattr(Resampling, method))
-                    values = np.ma.masked_invalid(values)
-                    if values.count() == 0: raise ValueError("Raster contains no finite unmasked values")
                     from affine import Affine
                     resize = Affine.scale(src_w / w, src_h / h)
                     transform = win_transform @ resize if hasattr(win_transform, '__matmul__') else win_transform * resize
                     left, bottom, right, top = array_bounds(h, w, transform)
-                    low, high = _resolve_clim(layer, values.min(), values.max(), lid, notices)
-                    im = ax.imshow(values, extent=[left, right, bottom, top], cmap=cmap_name, vmin=low, vmax=high,
-                                   interpolation="nearest", alpha=opacity, zorder=zorder)
                     key = f"layer.{lid}.0"
-                    objects[key] = im
-                    cax = fig.add_axes([.77, .16 + .15 * len(colorbars), .025, .44])
-                    cax.tick_params(labelsize=8, labelfontfamily=font)
-                    bar = fig.colorbar(im, cax=cax)
-                    bar.set_label(layer.get("label", f"{lid} ({layer.get('units', 'units unspecified')})"), fontfamily=font)
-                    colorbars[key] = bar
-                    metrics[key] = np.asarray(values.compressed()).copy()
-                    objects[f"colorbar.{lid}"] = cax
-                    objects[f"colorbarlabel.{lid}"] = cax.yaxis.label
-                    record.update(source_crs=source.to_wkt(), band=band, source_shape=[source_file.height, source_file.width],
-                                  display_shape=[h, w], resampling=method, range=[float(values.min()), float(values.max())],
-                                  bounds=full_bounds, nodata=source_file.nodata if source_file.nodata is None or math.isfinite(source_file.nodata) else "nonfinite")
+                    if rgb_bands is not None:
+                        rgb = vrt.read(rgb_bands, window=read_window, out_shape=(3, h, w), masked=True, resampling=getattr(Resampling, method))
+                        valid_mask = (~np.ma.getmaskarray(rgb)).all(axis=0) & np.isfinite(rgb.data).all(axis=0)
+                        if not valid_mask.any(): raise ValueError("RGB raster contains no finite unmasked pixels")
+                        if layer.get("stretch") is not None:
+                            s_low, s_high = vector(layer["stretch"], 2, "stretch")
+                            if s_low >= s_high: raise ValueError("RGB stretch requires min < max")
+                            norm_rgb = np.clip((rgb.data.astype(float) - s_low) / (s_high - s_low), 0.0, 1.0)
+                        elif rgb.dtype == np.uint8:
+                            norm_rgb = rgb.data.astype(float) / 255.0
+                        else:
+                            sample = rgb.data[:, valid_mask].astype(float)
+                            s_low, s_high = float(sample.min()), float(sample.max())
+                            norm_rgb = np.zeros_like(rgb.data, dtype=float) if s_low == s_high else np.clip((rgb.data.astype(float) - s_low) / (s_high - s_low), 0.0, 1.0)
+                        rgba = np.empty((h, w, 4), dtype=float)
+                        rgba[..., :3] = np.moveaxis(norm_rgb, 0, -1)
+                        rgba[..., 3] = valid_mask.astype(float)
+                        im = ax.imshow(rgba, extent=[left, right, bottom, top], interpolation="nearest", alpha=opacity, zorder=zorder)
+                        objects[key] = im
+                        locked_keys[key] = {"cmap", "clim"}
+                        record.update(source_crs=source.to_wkt(), bands=rgb_bands, encoding="rgb",
+                                      source_shape=[source_file.height, source_file.width], display_shape=[h, w],
+                                      resampling=method, bounds=full_bounds,
+                                      nodata=source_file.nodata if source_file.nodata is None or math.isfinite(source_file.nodata) else "nonfinite")
+                    else:
+                        values = vrt.read(band, window=read_window, out_shape=(h, w), masked=True, resampling=getattr(Resampling, method))
+                        values = np.ma.masked_invalid(values)
+                        if values.count() == 0: raise ValueError("Raster contains no finite unmasked values")
+                        cb_kwargs = {}
+                        if layer.get("encoding") == "classified":
+                            breaks, plot_cmap, norm, has_custom_colors = _parse_breaks(layer, cmap_name)
+                            im = ax.imshow(values, extent=[left, right, bottom, top], cmap=plot_cmap, norm=norm,
+                                           interpolation="nearest", alpha=opacity, zorder=zorder)
+                            cb_kwargs = {"boundaries": breaks, "ticks": breaks}
+                            locked_keys[key] = {"cmap", "clim"} if has_custom_colors else {"clim"}
+                            record.update(encoding="classified", breaks=breaks)
+                        else:
+                            low, high = _resolve_clim(layer, values.min(), values.max(), lid, notices)
+                            im = ax.imshow(values, extent=[left, right, bottom, top], cmap=cmap_name, vmin=low, vmax=high,
+                                           interpolation="nearest", alpha=opacity, zorder=zorder)
+                            record.update(encoding="continuous", clim=[low, high])
+                        objects[key] = im
+                        cax = fig.add_axes([.77, .16 + .15 * len(colorbars), .025, .44])
+                        cax.tick_params(labelsize=8, labelfontfamily=font)
+                        bar = fig.colorbar(im, cax=cax, **cb_kwargs)
+                        bar.set_label(layer.get("label", f"{lid} ({layer.get('units', 'units unspecified')})"), fontfamily=font)
+                        colorbars[key] = bar
+                        metrics[key] = np.asarray(values.compressed()).copy()
+                        objects[f"colorbar.{lid}"] = cax
+                        objects[f"colorbarlabel.{lid}"] = cax.yaxis.label
+                        record.update(source_crs=source.to_wkt(), band=band, source_shape=[source_file.height, source_file.width],
+                                      display_shape=[h, w], resampling=method, range=[float(values.min()), float(values.max())],
+                                      bounds=full_bounds, nodata=source_file.nodata if source_file.nodata is None or math.isfinite(source_file.nodata) else "nonfinite")
                     if read_window is not None:
                         record["windowed_bounds"] = [left, bottom, right, top]
                     if scale < 1: notices.append(f"{lid}: preview downsampled to {w}x{h}; high DPI export does not restore source raster detail")
@@ -298,37 +396,90 @@ def build_gis(spec):
                             prop={"family": font, "size": 8})
         objects["legend"] = legend
     if target.is_geographic: notices.append("Geographic display has position-dependent scale; no constant metre scale bar added")
+    extra_texts = []
     if spec.get("north_arrow"):
         fig.canvas.draw()
-        origin = [.92, .80]
-        x, y = ax.transData.inverted().transform(ax.transAxes.transform(origin))
+        na_cfg = spec["north_arrow"] if isinstance(spec["north_arrow"], dict) else {}
+        origin = vector(na_cfg.get("position", [.92, .80]), 2, "north_arrow.position")
+        na_color = na_cfg.get("color", "#283d48")
+        na_size = finite(na_cfg.get("fontsize", 9), "north_arrow.fontsize", 4, 48)
         inverse = Transformer.from_crs(target, target.geodetic_crs, always_xy=True)
         forward = Transformer.from_crs(target.geodetic_crs, target, always_xy=True)
-        lon, lat = inverse.transform(x, y)
-        nx, ny = forward.transform(lon, min(89.999, lat + .01))
-        delta = ax.transData.transform([nx, ny]) - ax.transData.transform([x, y])
-        length = np.linalg.norm(delta)
-        if not np.isfinite(length) or length < 1e-12: raise ValueError("True north direction cannot be resolved")
-        delta = delta / length * (.065 * ax.bbox.height)
-        endpoint = ax.transAxes.inverted().transform(ax.transAxes.transform(origin) + delta)
+
+        def _north_endpoint(pos):
+            x, y = ax.transData.inverted().transform(ax.transAxes.transform(pos))
+            lon, lat = inverse.transform(x, y)
+            if not (math.isfinite(lon) and math.isfinite(lat)):
+                raise ValueError("True north direction cannot be resolved at this location")
+            nx, ny = forward.transform(lon, min(89.999, lat + .01))
+            delta = ax.transData.transform([nx, ny]) - ax.transData.transform([x, y])
+            length = np.linalg.norm(delta)
+            if not np.isfinite(length) or length < 1e-12:
+                raise ValueError("True north direction cannot be resolved")
+            delta = delta / length * (.065 * ax.bbox.height)
+            endpoint = ax.transAxes.inverted().transform(ax.transAxes.transform(pos) + delta)
+            return [float(endpoint[0]), float(endpoint[1])], [float(lon), float(lat)]
+
+        endpoint, evaluated_at = _north_endpoint(origin)
         arrow = ax.annotate("N", xy=endpoint, xytext=origin, xycoords="axes fraction", textcoords="axes fraction",
-                         arrowprops={"arrowstyle": "->", "color": "#283d48"}, ha="center", fontfamily=font)
-        # Deliberately not editable: moving only its text would invalidate orientation.
-        records.append({"furniture": "true_north", "evaluated_at": [lon, lat], "placement": origin})
+                            arrowprops={"arrowstyle": "->", "color": na_color}, color=na_color,
+                            ha="center", va="center", fontsize=na_size, fontfamily=font, zorder=100)
+
+        def _move_north(pos):
+            ep, _ = _north_endpoint(pos)
+            arrow.xy = tuple(ep)
+            arrow.set_position(tuple(pos))
+
+        def _color_north(c):
+            arrow.set_color(c)
+            if arrow.arrow_patch is not None:
+                arrow.arrow_patch.set_color(c)
+
+        objects["north_arrow"] = CompositeFurniture(
+            fig, ax, [arrow], origin, color=na_color, fontsize=na_size,
+            reposition=_move_north, recolor=_color_north, resize_font=arrow.set_fontsize, zorder=100.0,
+        )
+        extra_texts.append("N")
+        records.append({"furniture": "true_north", "evaluated_at": evaluated_at, "placement": origin})
     if spec.get("scale_bar_m") is not None:
         if not target.is_projected or not target.axis_info: raise ValueError("Scale bar requires a projected CRS and declared local length")
         metres = finite(spec["scale_bar_m"], "scale_bar_m", .001, 1e8)
         conversion = target.axis_info[0].unit_conversion_factor
-        ymin, ymax = ax.get_ylim(); xmin, xmax = ax.get_xlim()
-        x, y = xmin + .08 * (xmax - xmin), ymin + .10 * (ymax - ymin)
+        sb_pos = vector(spec.get("scale_bar_position", [.08, .10]), 2, "scale_bar_position")
+        sb_color = "#283d48"
         length = metres / conversion
+        xmin, xmax = ax.get_xlim()
         if length > .4 * (xmax - xmin): raise ValueError("Scale bar is too long for viewport")
         inv = Transformer.from_crs(target, target.geodetic_crs, always_xy=True)
-        lon1, lat1 = inv.transform(x, y); lon2, lat2 = inv.transform(x + length, y)
-        actual = target.get_geod().inv(lon1, lat1, lon2, lat2)[2]
-        if not math.isfinite(actual) or abs(actual / metres - 1) > .02: raise ValueError("Local projection scale distortion exceeds 2%; choose a suitable local CRS/scale method")
-        ax.plot([x, x + length], [y, y], color="#283d48", lw=2, zorder=100)
-        ax.text(x + length / 2, y, f"{metres / 1000:g} km" if metres >= 1000 else f"{metres:g} m", ha="center", va="bottom", fontfamily=font, fontsize=8)
+
+        def _scale_anchor(pos):
+            x0, x1 = ax.get_xlim(); y0, y1 = ax.get_ylim()
+            px, py = x0 + pos[0] * (x1 - x0), y0 + pos[1] * (y1 - y0)
+            lon1, lat1 = inv.transform(px, py); lon2, lat2 = inv.transform(px + length, py)
+            actual_m = target.get_geod().inv(lon1, lat1, lon2, lat2)[2]
+            if not math.isfinite(actual_m) or abs(actual_m / metres - 1) > .02:
+                raise ValueError("Local projection scale distortion exceeds 2%; choose a suitable local CRS/scale method")
+            return px, py, actual_m
+
+        x, y, actual = _scale_anchor(sb_pos)
+        sb_text = f"{metres / 1000:g} km" if metres >= 1000 else f"{metres:g} m"
+        bar_line = ax.plot([x, x + length], [y, y], color=sb_color, lw=2, zorder=100)[0]
+        bar_label = ax.text(x + length / 2, y, sb_text, ha="center", va="bottom", color=sb_color, fontfamily=font, fontsize=8, zorder=100)
+
+        def _move_scale(pos):
+            nx, ny, _ = _scale_anchor(pos)
+            bar_line.set_data([nx, nx + length], [ny, ny])
+            bar_label.set_position((nx + length / 2, ny))
+
+        def _color_scale(c):
+            bar_line.set_color(c)
+            bar_label.set_color(c)
+
+        objects["scale_bar"] = CompositeFurniture(
+            fig, ax, [bar_line, bar_label], sb_pos, color=sb_color, fontsize=8.0,
+            reposition=_move_scale, recolor=_color_scale, resize_font=bar_label.set_fontsize, zorder=100.0,
+        )
+        extra_texts.append(sb_text)
         records.append({"furniture": "scale_bar", "metres": metres, "local_geodesic_metres": actual})
     rendered_text = "".join([
         spec.get("title", ""),
@@ -336,6 +487,7 @@ def build_gis(spec):
         ax.yaxis.label.get_text(),
         *(str(h.get_label()) for h in handles),
         *(bar.ax.yaxis.label.get_text() for bar in colorbars.values()),
+        *extra_texts,
     ])
     font_check(font, rendered_text)
     fig.canvas.draw()

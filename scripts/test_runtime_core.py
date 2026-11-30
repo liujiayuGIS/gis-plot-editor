@@ -5,6 +5,8 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -262,6 +264,83 @@ class CoreTests(unittest.TestCase):
         should_close = box.process()
         self.assertFalse(should_close)
         self.assertTrue(read_json(self.path / "responses" / (rid + ".json"))["ok"])
+
+    def test_cli_doctor_render_overwrite_status_and_setup_probe(self):
+        scripts_dir = Path(__file__).parent
+        demo_spec = scripts_dir.parent / "assets" / "demo.json"
+        doc = subprocess.run([sys.executable, str(scripts_dir / "gis_editor.py"), "doctor"], capture_output=True, text=True)
+        self.assertEqual(doc.returncode, 0, doc.stderr)
+        doc_payload = json.loads(doc.stdout)
+        self.assertTrue(doc_payload["ok"])
+        self.assertIn("pillow", doc_payload)
+        self.assertIn("default_font", doc_payload)
+
+        session_dir = self.path / "cli-session"
+        out_png = self.path / "cli-out.png"
+        r1 = subprocess.run([sys.executable, str(scripts_dir / "gis_editor.py"), "render",
+                             "--spec", str(demo_spec), "--session", str(session_dir),
+                             "--trusted-factory", "--output", str(out_png), "--dpi", "100"], capture_output=True, text=True)
+        self.assertEqual(r1.returncode, 0, r1.stderr)
+        self.assertTrue(out_png.is_file())
+
+        r2 = subprocess.run([sys.executable, str(scripts_dir / "gis_editor.py"), "render",
+                             "--session", str(session_dir), "--trusted-factory",
+                             "--output", str(out_png), "--dpi", "100"], capture_output=True, text=True)
+        self.assertNotEqual(r2.returncode, 0)
+
+        r3 = subprocess.run([sys.executable, str(scripts_dir / "gis_editor.py"), "render",
+                             "--session", str(session_dir), "--trusted-factory",
+                             "--output", str(out_png), "--dpi", "100", "--overwrite"], capture_output=True, text=True)
+        self.assertEqual(r3.returncode, 0, r3.stderr)
+
+        st = subprocess.run([sys.executable, str(scripts_dir / "gis_editor.py"), "status", "--session", str(session_dir)], capture_output=True, text=True)
+        self.assertEqual(st.returncode, 0, st.stderr)
+        st_payload = json.loads(st.stdout)
+        self.assertTrue(st_payload["session_exists"])
+        self.assertFalse(st_payload["alive"])
+        self.assertFalse(st_payload["locked"])
+
+        probe = subprocess.run([sys.executable, str(scripts_dir / "setup_runtime.py")], capture_output=True, text=True)
+        self.assertEqual(probe.returncode, 0, probe.stderr)
+        self.assertFalse(json.loads(probe.stdout)["gui_started"])
+
+    def test_cli_send_inline_json_stdin_and_locked_status(self):
+        scripts_dir = Path(__file__).parent
+        mb_dir = self.path / "mb-session"
+        stop = threading.Event()
+        with SessionLock(mb_dir):
+            box = Mailbox(mb_dir, self.scene, {})
+            def pump():
+                while not stop.is_set():
+                    box.process()
+                    time.sleep(0.05)
+            worker = threading.Thread(target=pump, daemon=True)
+            worker.start()
+            try:
+                st = subprocess.run([sys.executable, str(scripts_dir / "gis_editor.py"), "status", "--session", str(mb_dir)], capture_output=True, text=True)
+                self.assertEqual(st.returncode, 0, st.stderr)
+                st_payload = json.loads(st.stdout)
+                self.assertTrue(st_payload["alive"])
+                self.assertTrue(st_payload["locked"])
+
+                s1 = subprocess.run([sys.executable, str(scripts_dir / "gis_editor.py"), "send",
+                                     "--session", str(mb_dir), "--json", '{"op":"list"}'], capture_output=True, text=True)
+                self.assertEqual(s1.returncode, 0, s1.stderr)
+                self.assertTrue(json.loads(s1.stdout)["ok"])
+
+                s2 = subprocess.run([sys.executable, str(scripts_dir / "gis_editor.py"), "send",
+                                     "--session", str(mb_dir), "--command", "-"], input='{"op":"audit"}', capture_output=True, text=True)
+                self.assertEqual(s2.returncode, 0, s2.stderr)
+                self.assertTrue(json.loads(s2.stdout)["ok"])
+            finally:
+                stop.set()
+                worker.join(timeout=2)
+
+    def test_render_example_showcase_generates_svg(self):
+        import render_example
+        out_svg = self.path / "showcase.svg"
+        render_example.main(out_svg)
+        self.assertIn("<svg", out_svg.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__": unittest.main(verbosity=2)
