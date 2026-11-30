@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import tempfile
+import time
 import platform
 import importlib.metadata
 from datetime import datetime, timezone
@@ -50,7 +51,13 @@ def parse_json(text):
 
 
 def read_json(path):
-    return parse_json(Path(path).read_text(encoding="utf-8-sig"))
+    for attempt in range(5):
+        try:
+            return parse_json(Path(path).read_text(encoding="utf-8-sig"))
+        except PermissionError:
+            if attempt == 4:
+                raise
+            time.sleep(0.02 * (attempt + 1))
 
 
 def write_json(path, obj):
@@ -62,7 +69,14 @@ def write_json(path, obj):
             json.dump(obj, stream, ensure_ascii=False, indent=2, allow_nan=False)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(name, path)
+        for attempt in range(5):
+            try:
+                os.replace(name, path)
+                break
+            except PermissionError:
+                if attempt == 4:
+                    raise
+                time.sleep(0.02 * (attempt + 1))
     finally:
         if Path(name).exists():
             Path(name).unlink()

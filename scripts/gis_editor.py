@@ -457,6 +457,10 @@ def _load_command(command_arg, json_arg):
 
 
 def main():
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try: stream.reconfigure(encoding="utf-8")
+            except Exception: pass
     parser = argparse.ArgumentParser(description="GIS editable plotting skill runtime")
     commands = parser.add_subparsers(dest="action", required=True)
     g = commands.add_parser("gui"); g.add_argument("--session"); g.add_argument("--spec"); g.add_argument("--trusted-factory", action="store_true")
