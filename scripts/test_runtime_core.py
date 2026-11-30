@@ -173,5 +173,77 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(rebuilt.revision, 1)
         self.assertEqual(rebuilt.objects["title"].get_text(), "Restored")
 
+    def test_audit_uses_physical_export_size_and_restores_preview(self):
+        fig = Figure(figsize=(3, 2.5), dpi=100)
+        FigureCanvasAgg(fig)
+        t1 = fig.text(.5, .50, "Label One", ha="center", va="center", fontsize=14, fontfamily="DejaVu Sans")
+        t2 = fig.text(.5, .56, "Label Two", ha="center", va="center", fontsize=14, fontfamily="DejaVu Sans")
+        scene = EditableScene(fig, {"t1": t1, "t2": t2})
+        # Enlarge preview window so the two labels do not overlap at preview size.
+        scene.figure.set_size_inches([12, 10])
+        report = scene.audit()
+        self.assertTrue(any("Furniture overlap" in issue for issue in report["issues"]))
+        np.testing.assert_allclose(scene.figure.get_size_inches(), [12, 10])
+
+    def test_readonly_commands_skip_session_write_and_receipt_bloat(self):
+        box = Mailbox(self.path, self.scene, {})
+        for idx, op in enumerate(("list", "audit", "style_get")):
+            rid = f"{idx:032x}"
+            write_json(self.path / "commands" / (rid + ".json"), {"op": op})
+        with patch.object(self.scene, "save_session", wraps=self.scene.save_session) as save_spy:
+            box.process()
+            self.assertEqual(save_spy.call_count, 0)
+        self.assertEqual(self.scene.processed_requests, {})
+        for idx in range(3):
+            resp = read_json(self.path / "responses" / f"{idx:032x}.json")
+            self.assertTrue(resp["ok"])
+
+    def test_collection_snapshot_compacts_uniform_and_colormapped_arrays(self):
+        fig = Figure(figsize=(3, 2.5), dpi=100)
+        FigureCanvasAgg(fig)
+        ax = fig.add_axes([.15, .15, .7, .7])
+        x = np.linspace(0, 1, 50)
+        mapped = ax.scatter(x, x, c=np.linspace(0, 100, 50), vmin=0, vmax=100, edgecolors="#222222", linewidths=0.5)
+        uniform = ax.scatter(x, 1 - x, color="#367ca4", edgecolors="#111111", linewidths=0.8)
+        per_feature = ax.scatter([0, .5, 1], [0, .5, 1], c=["#ff0000", "#00ff00", "#0000ff"])
+        scene = EditableScene(fig, {"layer.mapped": mapped, "layer.uniform": uniform, "layer.custom": per_feature})
+        mapped_props = scene.properties("layer.mapped")
+        self.assertNotIn("facecolor", mapped_props)
+        self.assertNotIn("facecolor", scene.allowed_properties("layer.mapped"))
+        self.assertLessEqual(len(mapped_props["edgecolor"]), 1)
+        self.assertLessEqual(len(mapped_props["linewidth"]), 1)
+        self.assertEqual(len(scene.properties("layer.uniform")["facecolor"]), 1)
+        self.assertEqual(len(scene.properties("layer.custom")["facecolor"]), 3)
+        # Legacy snapshots containing colormapped facecolors must still restore cleanly.
+        legacy = scene.snapshot()
+        legacy["objects"]["layer.mapped"]["facecolor"] = [[1.0, 0.0, 0.0, 1.0]] * 50
+        scene.restore(legacy)
+        self.assertIsNotNone(scene.objects["layer.mapped"].get_array())
+
+    def test_headless_cli_works_without_tkinter(self):
+        code = "\n".join([
+            "import contextlib, io, json, sys",
+            "sys.modules['tkinter'] = None",
+            "import gis_editor",
+            "buf = io.StringIO()",
+            "sys.argv = ['gis_editor.py', 'doctor']",
+            "with contextlib.redirect_stdout(buf):",
+            "    rc = gis_editor.main()",
+            "gui_err = None",
+            "try:",
+            "    gis_editor.gui('unused')",
+            "except RuntimeError as exc:",
+            "    gui_err = str(exc)",
+            "print(json.dumps({'rc': rc, 'out': json.loads(buf.getvalue()), 'gui_err': gui_err}))",
+        ])
+        result = subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).parent, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["rc"], 0)
+        self.assertTrue(payload["out"]["ok"])
+        self.assertIsNone(payload["out"]["tk"])
+        self.assertFalse(payload["out"]["tk_available"])
+        self.assertIn("Tk", payload["gui_err"] or "")
+
 
 if __name__ == "__main__": unittest.main(verbosity=2)

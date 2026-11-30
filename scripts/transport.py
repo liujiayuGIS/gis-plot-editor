@@ -7,6 +7,9 @@ import time
 import uuid
 from scene import read_json, write_json
 
+READ_ONLY_OPS = {"list", "audit", "style_get"}
+MAX_PROCESSED_RECEIPTS = 500
+
 
 def dispatch(scene, command, folder, spec, persist=True):
     allowed = {"op", "patches", "expected_revision", "path", "dpi", "overwrite", "jpeg_quality", "tiff_compression", "transparent", "style", "include_color_scale"}
@@ -70,19 +73,25 @@ class Mailbox:
                 continue
             try:
                 if path.stat().st_size > 1024 * 1024: raise ValueError("Command exceeds 1 MB")
-                before = self.scene.snapshot()
-                history = (list(self.scene.undo_stack), list(self.scene.redo_stack), list(self.scene.log), self.scene.revision)
-                result = dispatch(self.scene, read_json(path), self.folder, self.spec, persist=False)
-                receipt = {"ok": True, "result": result}
-                self.scene.processed_requests[path.stem] = receipt
-                # State and receipt share one atomic session.json replacement. A crash
-                # before the response is written cannot replay a committed mutation.
-                try: self.scene.save_session(self.folder, self.spec)
-                except Exception:
-                    self.scene.restore(before)
-                    self.scene.undo_stack, self.scene.redo_stack, self.scene.log, self.scene.revision = history
-                    self.scene.processed_requests.pop(path.stem, None)
-                    raise
+                command = read_json(path)
+                if isinstance(command, dict) and command.get("op") in READ_ONLY_OPS:
+                    result = dispatch(self.scene, command, self.folder, self.spec, persist=False)
+                    receipt = {"ok": True, "result": result}
+                else:
+                    before = self.scene.snapshot()
+                    history = (list(self.scene.undo_stack), list(self.scene.redo_stack), list(self.scene.log), self.scene.revision, dict(self.scene.processed_requests))
+                    result = dispatch(self.scene, command, self.folder, self.spec, persist=False)
+                    receipt = {"ok": True, "result": result}
+                    self.scene.processed_requests[path.stem] = receipt
+                    while len(self.scene.processed_requests) > MAX_PROCESSED_RECEIPTS:
+                        self.scene.processed_requests.pop(next(iter(self.scene.processed_requests)))
+                    # State and receipt share one atomic session.json replacement. A crash
+                    # before the response is written cannot replay a committed mutation.
+                    try: self.scene.save_session(self.folder, self.spec)
+                    except Exception:
+                        self.scene.restore(before)
+                        self.scene.undo_stack, self.scene.redo_stack, self.scene.log, self.scene.revision, self.scene.processed_requests = history
+                        raise
             except Exception as exc:
                 write_json(answer, {"ok": False, "error": {"type": type(exc).__name__, "message": str(exc)}, "revision": self.scene.revision})
                 continue

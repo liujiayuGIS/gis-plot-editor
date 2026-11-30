@@ -19,7 +19,7 @@ from matplotlib.figure import Figure
 from matplotlib.text import Text
 from matplotlib.legend import Legend
 from matplotlib.axes import Axes
-from matplotlib.collections import Collection
+from matplotlib.collections import Collection, LineCollection
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 from matplotlib.image import AxesImage
@@ -116,6 +116,30 @@ def kind_of(artist):
     if isinstance(artist, Line2D): return "line"
     if isinstance(artist, Patch): return "patch"
     raise TypeError(f"Unsupported editable object: {type(artist).__name__}")
+
+
+def _compact_rgba(array):
+    arr = np.asarray(array, dtype=float)
+    if arr.size == 0:
+        return []
+    if arr.ndim == 2 and len(arr) > 1 and np.allclose(arr, arr[0]):
+        return [arr[0].tolist()]
+    return arr.tolist()
+
+
+def _compact_floats(values):
+    arr = np.asarray(values, dtype=float)
+    if arr.size == 0:
+        return []
+    if arr.ndim == 1 and len(arr) > 1 and np.allclose(arr, arr[0]):
+        return [float(arr[0])]
+    return arr.tolist()
+
+
+def _mapped_color_property(artist):
+    if isinstance(artist, Collection) and artist.get_array() is not None:
+        return "edgecolor" if isinstance(artist, LineCollection) else "facecolor"
+    return None
 
 
 COMMON = {"visible", "zorder"}
@@ -228,19 +252,28 @@ class EditableScene:
                 data.update(color=colors.to_hex(obj.get_color(), keep_alpha=True), linewidth=float(obj.get_linewidth()), linestyle=obj.get_linestyle())
             if kind == "patch":
                 data.update(facecolor=colors.to_hex(obj.get_facecolor(), keep_alpha=True), edgecolor=colors.to_hex(obj.get_edgecolor(), keep_alpha=True), linewidth=float(obj.get_linewidth()))
-            # Collections may contain per-feature colours/widths. Preserve their
-            # baseline arrays, do not collapse them to one colour in snapshots.
+            # Collections may contain per-feature colours/widths. Collapse uniform
+            # arrays and omit colormapped arrays derived from array+cmap+clim.
             if kind == "collection":
-                data.update(facecolor=obj.get_facecolors().tolist(), edgecolor=obj.get_edgecolors().tolist(), linewidth=obj.get_linewidths().tolist())
+                mapped = _mapped_color_property(obj)
+                if mapped != "facecolor":
+                    data["facecolor"] = _compact_rgba(obj.get_facecolors())
+                if mapped != "edgecolor":
+                    data["edgecolor"] = _compact_rgba(obj.get_edgecolors())
+                data["linewidth"] = _compact_floats(obj.get_linewidths())
         return data
 
     def snapshot(self):
         return {"objects": {key: self.properties(key) for key in self.objects}, "figure": {"size_inches": list(self.export_size_inches)}}
 
     def allowed_properties(self, key):
-        allowed = PROPERTIES[kind_of(self.objects[key])] - set(self.locked_properties.get(key, []))
-        if getattr(self.objects[key], 'arrow_patch', None) is not None:
+        obj = self.objects[key]
+        allowed = PROPERTIES[kind_of(obj)] - set(self.locked_properties.get(key, []))
+        if getattr(obj, 'arrow_patch', None) is not None:
             allowed -= {'position', 'rotation'}
+        mapped = _mapped_color_property(obj)
+        if mapped is not None:
+            allowed.discard(mapped)
         return allowed
 
     def list_objects(self):
@@ -294,8 +327,10 @@ class EditableScene:
     def _apply(self, key, patch):
         obj = self.objects[key]
         kind = kind_of(obj)
+        mapped = _mapped_color_property(obj)
         for name, value in patch.items():
             if name in COMMON: getattr(obj, f"set_{name}")(value)
+            elif kind == "collection" and name == mapped: continue
             elif kind == "text":
                 getattr(obj, "set_" + name)(value)
                 if name == "position" and obj.axes is not None and obj is obj.axes.title:
@@ -417,35 +452,44 @@ class EditableScene:
         return self.snapshot()
 
     def audit(self):
-        self.figure.canvas.draw()
-        renderer = self.figure.canvas.get_renderer() if hasattr(self.figure.canvas, "get_renderer") else None
-        issues = list(self.warnings)
-        scales = self.color_scale_report()
-        for scale in scales:
-            if scale["below"] or scale["above"]:
-                issues.append(f"Colour scale clips {scale['target']}: below={scale['below']}, above={scale['above']} of {scale['count']}")
-        if renderer:
-            frame = self.figure.bbox
-            boxes = []
-            for key, obj in self.objects.items():
-                if not obj.get_visible() or kind_of(obj) not in {"text", "legend"}: continue
-                try:
-                    box = obj.get_window_extent(renderer)
-                    if box.width == 0 or box.height == 0: continue
-                    if box.x0 < frame.x0 - 1 or box.y0 < frame.y0 - 1 or box.x1 > frame.x1 + 1 or box.y1 > frame.y1 + 1:
-                        issues.append(f"Clipped furniture: {key}")
-                    for other, prior in boxes:
-                        if box.overlaps(prior): issues.append(f"Furniture overlap: {other} / {key}")
-                    boxes.append((key, box))
-                except (AttributeError, ValueError):
-                    issues.append(f"Extent unavailable: {key}")
+        current_size = self.figure.get_size_inches().copy()
+        resized = not np.allclose(current_size, self.export_size_inches)
+        try:
+            if resized:
+                self.figure.set_size_inches(self.export_size_inches)
+            self.figure.canvas.draw()
+            renderer = self.figure.canvas.get_renderer() if hasattr(self.figure.canvas, "get_renderer") else None
+            issues = list(self.warnings)
+            scales = self.color_scale_report()
+            for scale in scales:
+                if scale["below"] or scale["above"]:
+                    issues.append(f"Colour scale clips {scale['target']}: below={scale['below']}, above={scale['above']} of {scale['count']}")
+            if renderer:
+                frame = self.figure.bbox
+                boxes = []
+                for key, obj in self.objects.items():
+                    if not obj.get_visible() or kind_of(obj) not in {"text", "legend"}: continue
+                    try:
+                        box = obj.get_window_extent(renderer)
+                        if box.width == 0 or box.height == 0: continue
+                        if box.x0 < frame.x0 - 1 or box.y0 < frame.y0 - 1 or box.x1 > frame.x1 + 1 or box.y1 > frame.y1 + 1:
+                            issues.append(f"Clipped furniture: {key}")
+                        for other, prior in boxes:
+                            if box.overlaps(prior): issues.append(f"Furniture overlap: {other} / {key}")
+                        boxes.append((key, box))
+                    except (AttributeError, ValueError):
+                        issues.append(f"Extent unavailable: {key}")
+        finally:
+            if resized:
+                self.figure.set_size_inches(current_size)
+                self.figure.canvas.draw()
         return {"revision": self.revision, "issues": list(dict.fromkeys(issues)), "color_scales": scales,
                 "checklist": {"figure_size_mm": [round(x * 25.4, 3) for x in self.export_size_inches],
                               "display_crs_declared": bool(self.provenance.get("display_crs_wkt")),
                               "input_hashes_recorded": bool(self.provenance.get("data_hashes")),
                               "layers": self.provenance.get("layers", []),
                               "manual_review": ["地图证据遮挡", "投影适用范围", "数据来源与发表要求", "最终尺寸下的文字与线宽"]},
-                "scope": "registered furniture clipping/overlap plus GIS preflight; inspect map evidence and final-size output manually"}
+                "scope": "registered furniture clipping/overlap at physical export size plus GIS preflight; inspect map evidence and final-size output manually"}
 
     def export(self, path, dpi=300, overwrite=False, jpeg_quality=95, tiff_compression="tiff_lzw", transparent=False):
         path = Path(path).resolve()
