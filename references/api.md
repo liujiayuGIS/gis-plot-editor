@@ -6,12 +6,14 @@
 
 ```powershell
 & '<python>' '<skill>\scripts\gis_editor.py' doctor
+& '<python>' '<skill>\scripts\gis_editor.py' status --session '<project>\出图会话'
 & '<python>' '<skill>\scripts\gis_editor.py' gui --spec '<project>\scene.json' --session '<project>\出图会话'
 & '<python>' '<skill>\scripts\gis_editor.py' gui --session '<project>\出图会话'
 & '<python>' '<skill>\scripts\gis_editor.py' send --session '<project>\出图会话' --command '<project>\修改指令.json'
+& '<python>' '<skill>\scripts\gis_editor.py' send --session '<project>\出图会话' --json '{"op":"list"}'
 ```
 
-`gui` 是人工命令行启动入口；Agent 的 GUI 启动遵守宿主工具协议。factory 创建/恢复加 `--trusted-factory`，仅在检查代码后使用。无界面独立导出使用 `render --spec ... --session ... --output ...`；编辑器占用会话时必须用 send 导出，不要并发恢复。
+`gui` 是人工命令行启动入口；Agent 的 GUI 启动遵守宿主工具协议。`send` 支持 `--command <文件>`、`--command -`（stdin）或 `--json '<内联 JSON>'`。`status` 只读返回会话文件、运行心跳与锁状态。factory 创建/恢复加 `--trusted-factory`，仅在检查代码后使用。无界面独立导出使用 `render --spec ... --session ... --output ...`（可加 `--overwrite`）；编辑器占用会话时必须用 send 导出，不要并发恢复。
 
 ## 矢量场景
 
@@ -42,10 +44,12 @@
 - 图层 `id` 唯一，使用 ASCII 标识。
 - 源文件无 CRS 时，加 `source_crs` 与 `crs_confirmed:true`；已带 CRS 的文件声明冲突会报错。
 - 分类值：`encoding:'categorical'`，给定 `categories:['A','B']` 与 `colors:{'A':'#367ca4','B':'#a87535'}`，类别及字典键使用字符串并完整覆盖。
+- 分级设色：`encoding:'classified'`，显式给定严格递增的 `breaks:[0,10,25,50,100]`（可选给定长度为 `len(breaks)-1` 的 `colors` 列表）；由上游确认分界，不在制图期重算统计分组。
 - 无 `field` 时使用单色层，可给 `color` 与 `label`。
 - GeoPackage 非默认层给 `layer`，其他格式不用。
-- 范围可给 `extent:[xmin,ymin,xmax,ymax]`，严格按 display_crs；裁切触发提示。
-- 比例尺给 `scale_bar_m`；指北针给 `north_arrow:true`，按请求生成，不能把网格北当真北。
+- 范围可给 `extent:[xmin,ymin,xmax,ymax]`，严格按 display_crs；裁切触发提示；大栅格会按视口窗口读取以保留局部清晰度。
+- 格网与经纬度标注：可设 `gridlines:true`（或 `{color,alpha,linestyle,linewidth}`）；地理 CRS 可设 `degree_labels:true` 格式化为 `114°E / 22.5°N`。
+- 比例尺给 `scale_bar_m`（可选 `scale_bar_position:[x,y]`）；指北针给 `north_arrow:true`（或 `{position,color,fontsize}`）。二者注册为 `scale_bar` / `north_arrow` 复合对象（axes_fraction 坐标），支持整体平移、改色、字号与显隐，并纳入 `audit` 裁切/重叠检查。
 
 ## 栅格场景
 
@@ -65,7 +69,7 @@
 }
 ```
 
-band 从 1 开始。nearest 保留类别，bilinear 仅适用于连续变量。预览会读取重投影显示网格、保留 NoData；不是修改原栅格。分类栅格应通过可信 factory 使用离散 Normalize 和显式图例，不能当连续数值色标。
+band 从 1 开始。多波段真彩色/假彩色底图可改为 `bands:[1,2,3]`（可选 `stretch:[min,max]`），不生成单波段色标。分级设色栅格可设 `encoding:'classified'` 与显式 `breaks`。nearest 保留类别，bilinear 仅适用于连续变量。预览会读取重投影显示网格、保留 NoData；不是修改原栅格。分类栅格应通过可信 factory 使用离散 Normalize 和显式图例，不能当连续数值色标。
 
 ## 可信 Figure 工厂场景
 
@@ -124,7 +128,7 @@ Agent export 相对 path 落在会话 `exports/`，绝对 path 必须在会话�
 - TIFF 压缩：`tiff_lzw`（默认）、`tiff_adobe_deflate`、`raw`，均无损。输出为排版图片，不是带地理配准的 GeoTIFF。
 - JPEG：`jpeg_quality` 为 1–100 整数，默认 95，白底；`transparent:true` 报错。
 - 其他格式可选 `transparent:true`，默认 false；JPEG 不支持透明。
-- render CLI 对应 `--jpeg-quality`、`--tiff-compression`、`--transparent`。
+- render CLI 对应 `--jpeg-quality`、`--tiff-compression`、`--transparent`、`--overwrite`。
 - manifest 保存格式、图幅、DPI、选项、输入哈希、色标截断数量和最终物理尺寸下的 audit。
 
 ### 样式模板
@@ -141,7 +145,7 @@ Agent export 相对 path 落在会话 `exports/`，绝对 path 必须在会话�
 
 ## 属性白名单
 
-以 list 返回的 allowed 为权威。文本：text/fontsize/fontfamily/fontweight/color/position/ha/va/rotation。图例：fontsize/fontfamily/position/title/framealpha/edgecolor/facecolor。图框：position/framecolor/framelinewidth。连续主题：cmap/clim/alpha，联动关联色标。其他图层：alpha/edgecolor/facecolor/linewidth（按对象类型）。通用：visible/zorder。
+以 list 返回的 allowed 为权威。文本：text/fontsize/fontfamily/fontweight/color/position/ha/va/rotation。图例：fontsize/fontfamily/position/title/framealpha/edgecolor/facecolor。图框：position/framecolor/framelinewidth。复合地图元素（`north_arrow` / `scale_bar`）：position（axes_fraction）/color/fontsize。连续主题：cmap/clim/alpha，联动关联色标。其他图层：alpha/edgecolor/facecolor/linewidth（按对象类型）。通用：visible/zorder。
 
 不接受 xdata/ydata、指标数组、几何坐标、投影属性、任意方法名、代码字符串。不要把分类 Collection 的 facecolor 设置成同色导致图例失配；分类配色变更应更改场景映射并建立新会话，或通过已验证的复合适配器同步图例。
 

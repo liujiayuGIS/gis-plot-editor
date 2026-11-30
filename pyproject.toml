@@ -1,0 +1,24 @@
+[project]
+name = "gis-plot-editor"
+version = "1.2.0"
+description = "Agent Skill for editable Python GIS figures: persistent Matplotlib scenes, desktop editing, GIS guardrails, undo/restore and reproducible export."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = [
+    "matplotlib>=3.8,<4",
+    "numpy>=1.26,<3",
+    "geopandas>=1.0,<2",
+    "rasterio>=1.3,<2",
+    "pyproj>=3.6,<4",
+    "Pillow>=10,<13",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+src = ["scripts", "assets"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E501", "E701", "E702"]

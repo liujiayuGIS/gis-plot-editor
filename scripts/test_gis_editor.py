@@ -277,5 +277,80 @@ class EditorTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_scene(bad_font_spec)
 
+    def test_gridlines_and_degree_labels(self):
+        spec = self.vector()
+        spec.update(display_crs="EPSG:4326", title="Geographic Grid", font="DejaVu Sans",
+                    gridlines={"color": "#999999", "alpha": 0.5, "linestyle": "--", "linewidth": 0.6},
+                    degree_labels=True)
+        scene = build_scene(spec)
+        ax = scene.objects["map.main"]
+        self.assertEqual(ax.xaxis.get_major_formatter()(114.0, 0), "114°E")
+        self.assertEqual(ax.yaxis.get_major_formatter()(22.5, 0), "22.5°N")
+        self.assertEqual(ax.xaxis.get_major_formatter()(0.0, 0), "0°")
+        projected_spec = self.vector()
+        projected_spec.update(title="Projected", font="DejaVu Sans", degree_labels=True)
+        with self.assertRaises(ValueError):
+            build_scene(projected_spec)
+
+    def test_classified_vector_and_raster_breaks(self):
+        spec = self.vector()
+        spec.update(title="Classified Vector", font="DejaVu Sans")
+        spec["layers"][0].update(encoding="classified", breaks=[0, 15, 25, 40], colors=["#edf8fb", "#66c2a4", "#006d2c"])
+        scene = build_scene(spec)
+        self.assertEqual(scene.provenance["layers"][0]["breaks"], [0.0, 15.0, 25.0, 40.0])
+        with self.assertRaises(ValueError):
+            scene.edit([{"target": "layer.sites.0", "properties": {"clim": [0, 50]}}])
+        bad_spec = copy.deepcopy(spec)
+        bad_spec["layers"][0]["breaks"] = [0, 25, 15]
+        with self.assertRaises(ValueError):
+            build_scene(bad_spec)
+
+        rpath = self.path / "classified.tif"
+        data = np.arange(100, dtype="float32").reshape(10, 10)
+        with rasterio.open(rpath, "w", driver="GTiff", height=10, width=10, count=1, dtype="float32", crs="EPSG:32650",
+                           transform=Affine(100, 0, 200000, 0, -100, 2500000)) as file:
+            file.write(data, 1)
+        rscene = build_scene({"display_crs": "EPSG:32650", "title": "Classified Raster", "font": "DejaVu Sans",
+                              "layers": [{"id": "dem", "path": str(rpath), "resampling": "nearest",
+                                          "encoding": "classified", "breaks": [0, 30, 60, 100], "units": "m"}]})
+        self.assertIn("colorbar.dem", rscene.objects)
+        with self.assertRaises(ValueError):
+            rscene.edit([{"target": "layer.dem.0", "properties": {"clim": [0, 50]}}])
+
+    def test_rgb_multiband_raster(self):
+        path = self.path / "rgb.tif"
+        rgb = np.zeros((3, 10, 10), dtype="uint8")
+        rgb[0] = 200; rgb[1] = 120; rgb[2] = 60
+        with rasterio.open(path, "w", driver="GTiff", height=10, width=10, count=3, dtype="uint8", crs="EPSG:32650",
+                           transform=Affine(100, 0, 200000, 0, -100, 2500000)) as file:
+            file.write(rgb)
+        scene = build_scene({"display_crs": "EPSG:32650", "title": "RGB Basemap", "font": "DejaVu Sans",
+                             "layers": [{"id": "sat", "path": str(path), "bands": [1, 2, 3], "resampling": "nearest"}]})
+        self.assertEqual(scene.provenance["layers"][0]["encoding"], "rgb")
+        self.assertEqual(scene.colorbars, {})
+        self.assertNotIn("cmap", scene.allowed_properties("layer.sat.0"))
+        scene.edit([{"target": "layer.sat.0", "properties": {"alpha": 0.7}}])
+        self.assertAlmostEqual(scene.properties("layer.sat.0")["alpha"], 0.7)
+
+    def test_composite_furniture_movable_stylable_and_audited(self):
+        spec = self.vector()
+        spec.update(title="Composite Furniture", font="DejaVu Sans", scale_bar_m=2000, north_arrow=True)
+        scene = build_scene(spec)
+        self.assertIn("north_arrow", scene.objects)
+        self.assertIn("scale_bar", scene.objects)
+        listed = {item["id"]: item for item in scene.list_objects()}
+        self.assertEqual(listed["north_arrow"]["kind"], "furniture")
+        self.assertEqual(listed["north_arrow"]["coordinates"], "axes_fraction")
+        scene.edit([
+            {"target": "north_arrow", "properties": {"position": [.84, .74], "color": "#112233", "fontsize": 11}},
+            {"target": "scale_bar", "properties": {"position": [.12, .14], "color": "#112233", "fontsize": 9}},
+        ], expected_revision=0)
+        np.testing.assert_allclose(scene.properties("north_arrow")["position"], [.84, .74])
+        scene.undo()
+        np.testing.assert_allclose(scene.properties("north_arrow")["position"], [.92, .80])
+        # Moving north_arrow onto scale_bar triggers overlap audit.
+        scene.edit([{"target": "north_arrow", "properties": {"position": [.10, .10]}}], expected_revision=scene.revision)
+        self.assertTrue(any("Furniture overlap" in issue for issue in scene.audit()["issues"]))
+
 
 if __name__ == "__main__": unittest.main(verbosity=2)

@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import tempfile
+import time
 import platform
 import importlib.metadata
 from datetime import datetime, timezone
@@ -37,7 +38,7 @@ def software_versions():
     return result
 
 
-def read_json(path):
+def parse_json(text):
     def unique(pairs):
         result = {}
         for key, value in pairs:
@@ -45,8 +46,18 @@ def read_json(path):
                 raise ValueError(f"Duplicate JSON key: {key}")
             result[key] = value
         return result
-    return json.loads(Path(path).read_text(encoding="utf-8-sig"), object_pairs_hook=unique,
+    return json.loads(text, object_pairs_hook=unique,
                       parse_constant=lambda v: (_ for _ in ()).throw(ValueError(f"Invalid JSON number: {v}")))
+
+
+def read_json(path):
+    for attempt in range(5):
+        try:
+            return parse_json(Path(path).read_text(encoding="utf-8-sig"))
+        except PermissionError:
+            if attempt == 4:
+                raise
+            time.sleep(0.02 * (attempt + 1))
 
 
 def write_json(path, obj):
@@ -58,7 +69,14 @@ def write_json(path, obj):
             json.dump(obj, stream, ensure_ascii=False, indent=2, allow_nan=False)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(name, path)
+        for attempt in range(5):
+            try:
+                os.replace(name, path)
+                break
+            except PermissionError:
+                if attempt == 4:
+                    raise
+                time.sleep(0.02 * (attempt + 1))
     finally:
         if Path(name).exists():
             Path(name).unlink()
@@ -107,7 +125,88 @@ def choose_font():
     return "DejaVu Sans"
 
 
+class CompositeFurniture:
+    """Rigid cartographic furniture (e.g. true-north arrow, scale bar).
+    Cannot be split apart; moves and styles as a single constrained unit.
+    """
+    def __init__(self, figure, axes, artists, position, color="#283d48", fontsize=8.0,
+                 reposition=None, recolor=None, resize_font=None, zorder=100.0):
+        self.figure = figure
+        self.axes = axes
+        self._artists = list(artists)
+        self._position = [float(position[0]), float(position[1])]
+        self._color = colors.to_hex(color, keep_alpha=True)
+        self._fontsize = float(fontsize)
+        self._visible = True
+        self._zorder = float(zorder)
+        self._reposition = reposition
+        self._recolor = recolor
+        self._resize_font = resize_font
+        self._gid = None
+
+    def set_gid(self, gid):
+        self._gid = gid
+        for idx, artist in enumerate(self._artists):
+            artist.set_gid(f"{gid}.{idx}")
+
+    def set_picker(self, value):
+        for artist in self._artists:
+            try: artist.set_picker(value)
+            except Exception: pass
+
+    def get_visible(self): return self._visible
+    def set_visible(self, value):
+        self._visible = bool(value)
+        for artist in self._artists: artist.set_visible(self._visible)
+
+    def get_zorder(self): return self._zorder
+    def set_zorder(self, value):
+        self._zorder = float(value)
+        for artist in self._artists: artist.set_zorder(self._zorder)
+
+    def get_position(self): return list(self._position)
+    def set_position(self, pos):
+        pos = [float(pos[0]), float(pos[1])]
+        if self._reposition is not None:
+            self._reposition(pos)
+        self._position = pos
+
+    def get_color(self): return self._color
+    def set_color(self, color):
+        hex_color = colors.to_hex(color, keep_alpha=True)
+        if self._recolor is not None:
+            self._recolor(hex_color)
+        self._color = hex_color
+
+    def get_fontsize(self): return self._fontsize
+    def set_fontsize(self, size):
+        size = float(size)
+        if self._resize_font is not None:
+            self._resize_font(size)
+        self._fontsize = size
+
+    def get_transform(self):
+        return self.axes.transAxes
+
+    def contains(self, event):
+        for artist in self._artists:
+            try:
+                hit, info = artist.contains(event)
+                if hit: return True, info
+            except Exception:
+                pass
+        return False, {}
+
+    def get_window_extent(self, renderer):
+        from matplotlib.transforms import Bbox
+        boxes = [a.get_window_extent(renderer) for a in self._artists if a.get_visible()]
+        if not boxes:
+            return Bbox.from_bounds(0, 0, 0, 0)
+        return Bbox.union(boxes)
+
+
 def kind_of(artist):
+    if isinstance(artist, CompositeFurniture): return "furniture"
     if isinstance(artist, Legend): return "legend"
     if isinstance(artist, Text): return "text"
     if isinstance(artist, Axes): return "axes"
@@ -151,6 +250,7 @@ PROPERTIES = {
     "collection": COMMON | {"cmap", "clim", "alpha", "edgecolor", "linewidth", "facecolor"},
     "line": COMMON | {"color", "linewidth", "alpha", "linestyle"},
     "patch": COMMON | {"edgecolor", "facecolor", "linewidth", "alpha"},
+    "furniture": COMMON | {"position", "color", "fontsize"},
 }
 
 
@@ -242,12 +342,16 @@ class EditableScene:
             spine = next(iter(obj.spines.values()))
             data.update(position=list(obj.get_position().bounds), framecolor=colors.to_hex(spine.get_edgecolor(), keep_alpha=True),
                         framelinewidth=float(spine.get_linewidth()))
+        elif kind == "furniture":
+            data.update(position=obj.get_position(), color=obj.get_color(), fontsize=obj.get_fontsize())
         else:
             if "alpha" in PROPERTIES[kind]: data["alpha"] = obj.get_alpha() if obj.get_alpha() is not None else 1.
             if kind in ("image", "collection"):
-                data["cmap"] = obj.get_cmap().name
-                low, high = obj.get_clim()
-                if low is not None and high is not None: data["clim"] = [float(low), float(high)]
+                is_rgb_image = kind == "image" and obj.get_array() is not None and getattr(obj.get_array(), "ndim", 2) == 3
+                if not is_rgb_image:
+                    data["cmap"] = obj.get_cmap().name
+                    low, high = obj.get_clim()
+                    if low is not None and high is not None: data["clim"] = [float(low), float(high)]
             if kind == "line":
                 data.update(color=colors.to_hex(obj.get_color(), keep_alpha=True), linewidth=float(obj.get_linewidth()), linestyle=obj.get_linestyle())
             if kind == "patch":
@@ -278,7 +382,7 @@ class EditableScene:
 
     def list_objects(self):
         return [{"id": key, "kind": kind_of(obj), "allowed": sorted(self.allowed_properties(key)), "properties": self.properties(key),
-                 "coordinates": "figure_fraction" if isinstance(obj, (Legend, Axes)) else "artist_transform"}
+                 "coordinates": "figure_fraction" if isinstance(obj, (Legend, Axes)) else "axes_fraction" if isinstance(obj, CompositeFurniture) else "artist_transform"}
                 for key, obj in self.objects.items()]
 
     def _validate(self, key, patch, internal=False):
@@ -304,6 +408,7 @@ class EditableScene:
                 if kind == "axes" and (p[2] <= 0 or p[3] <= 0 or min(p) < 0 or p[0] + p[2] > 1.001 or p[1] + p[3] > 1.001):
                     raise ValueError("Axes frame must fit within figure fractions [x,y,width,height]")
                 if kind == "legend" and any(x < 0 or x > 1 for x in p): raise ValueError("Legend anchor must fit within the figure")
+                if kind == "furniture" and any(x < 0 or x > 1 for x in p): raise ValueError("Furniture anchor must fit within axes fraction [0, 1]")
                 result[name] = p
             if name == "clim":
                 p = vector(value, 2, name)
@@ -480,7 +585,7 @@ class EditableScene:
                 frame = self.figure.bbox
                 boxes = []
                 for key, obj in self.objects.items():
-                    if not obj.get_visible() or kind_of(obj) not in {"text", "legend"}: continue
+                    if not obj.get_visible() or kind_of(obj) not in {"text", "legend", "furniture"}: continue
                     try:
                         box = obj.get_window_extent(renderer)
                         if box.width == 0 or box.height == 0: continue

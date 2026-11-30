@@ -1,272 +1,156 @@
-<?xml version="1.0" encoding="utf-8" standalone="no"?>
-<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
-  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
-<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="518.4pt" height="345.6pt" viewBox="0 0 518.4 345.6" xmlns="http://www.w3.org/2000/svg" version="1.1">
- <metadata>
-  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
-   <cc:Work>
-    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:format>image/svg+xml</dc:format>
-    <dc:creator>
-     <cc:Agent>
-      <dc:title>Matplotlib v3.11.2, https://matplotlib.org/</dc:title>
-     </cc:Agent>
-    </dc:creator>
-   </cc:Work>
-  </rdf:RDF>
- </metadata>
- <defs>
-  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
- </defs>
- <g id="figure_1">
-  <g id="patch_1">
-   <path d="M 0 345.6 
-L 518.4 345.6 
-L 518.4 0 
-L 0 0 
-z
-" style="fill: #ffffff"/>
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="490" viewBox="0 0 760 490" role="img" aria-label="Synthetic editable GIS figure showcase">
+  <defs>
+    <linearGradient id="surfaceGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#f0f9e8"/>
+      <stop offset="32%" stop-color="#bae4bc"/>
+      <stop offset="65%" stop-color="#4eb3d3"/>
+      <stop offset="100%" stop-color="#08589e"/>
+    </linearGradient>
+    <radialGradient id="peakA" cx="36%" cy="38%" r="36%">
+      <stop offset="0%" stop-color="#084081" stop-opacity="0.72"/>
+      <stop offset="55%" stop-color="#2b8cbe" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#7bccc4" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="peakB" cx="74%" cy="66%" r="28%">
+      <stop offset="0%" stop-color="#0868ac" stop-opacity="0.60"/>
+      <stop offset="60%" stop-color="#4eb3d3" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#ccebc5" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cbarGrad" x1="0%" y1="100%" x2="0%" y2="0%">
+      <stop offset="0%" stop-color="#f0f9e8"/>
+      <stop offset="33%" stop-color="#bae4bc"/>
+      <stop offset="66%" stop-color="#4eb3d3"/>
+      <stop offset="100%" stop-color="#084081"/>
+    </linearGradient>
+    <clipPath id="mapClip">
+      <rect x="76" y="76" width="456" height="320"/>
+    </clipPath>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "DejaVu Sans", sans-serif; }
+      .tick { font-size: 11px; fill: #334155; }
+      .axis-label { font-size: 12px; fill: #1e293b; }
+      .grid { stroke: #ffffff; stroke-opacity: 0.45; stroke-width: 1; stroke-dasharray: 4 3; }
+    </style>
+  </defs>
+
+  <!-- Figure background -->
+  <rect x="0" y="0" width="760" height="490" fill="#ffffff"/>
+
+  <!-- Title -->
+  <text x="380" y="42" text-anchor="middle" class="sans" font-size="18" font-weight="700" fill="#1e3a5f">Editable GIS Figure (Same Persistent Scene)</text>
+  <text x="380" y="61" text-anchor="middle" class="sans" font-size="11" fill="#64748b">Vector + Raster + Colorbar + Legend + Rigid North Arrow &amp; Scale Bar</text>
+
+  <!-- Map frame and synthetic surface -->
+  <g clip-path="url(#mapClip)">
+    <rect x="76" y="76" width="456" height="320" fill="url(#surfaceGrad)"/>
+    <rect x="76" y="76" width="456" height="320" fill="url(#peakA)"/>
+    <rect x="76" y="76" width="456" height="320" fill="url(#peakB)"/>
+
+    <!-- Coordinate gridlines -->
+    <line x1="167.2" y1="76" x2="167.2" y2="396" class="grid"/>
+    <line x1="258.4" y1="76" x2="258.4" y2="396" class="grid"/>
+    <line x1="349.6" y1="76" x2="349.6" y2="396" class="grid"/>
+    <line x1="440.8" y1="76" x2="440.8" y2="396" class="grid"/>
+    <line x1="76" y1="140" x2="532" y2="140" class="grid"/>
+    <line x1="76" y1="204" x2="532" y2="204" class="grid"/>
+    <line x1="76" y1="268" x2="532" y2="268" class="grid"/>
+    <line x1="76" y1="332" x2="532" y2="332" class="grid"/>
+
+    <!-- Synthetic study zone polygon -->
+    <polygon points="140,336 340,350 468,268 432,126 218,113 126,209"
+             fill="#ffffff" fill-opacity="0.10" stroke="#1e3a5f" stroke-width="2" stroke-linejoin="round"/>
+
+    <!-- Synthetic observation sites A (circles) -->
+    <g fill="#d97706" stroke="#ffffff" stroke-width="1.5">
+      <circle cx="185" cy="172" r="5.5"/>
+      <circle cx="249" cy="218" r="5.5"/>
+      <circle cx="309" cy="158" r="5.5"/>
+      <circle cx="391" cy="268" r="5.5"/>
+    </g>
+
+    <!-- Synthetic observation sites B (triangles) -->
+    <g fill="#b91c1c" stroke="#ffffff" stroke-width="1.4">
+      <polygon points="208,280 214,292 202,292"/>
+      <polygon points="290,294 296,306 284,306"/>
+      <polygon points="404,185 410,197 398,197"/>
+    </g>
+
+    <!-- Composite North Arrow -->
+    <g id="north_arrow">
+      <rect x="476" y="90" width="40" height="58" rx="6" fill="#ffffff" fill-opacity="0.78" stroke="#cbd5e1" stroke-width="0.8"/>
+      <line x1="496" y1="138" x2="496" y2="104" stroke="#1e293b" stroke-width="2"/>
+      <polygon points="496,97 491,108 501,108" fill="#1e293b"/>
+      <text x="496" y="146" text-anchor="middle" class="sans" font-size="11" font-weight="700" fill="#1e293b">N</text>
+    </g>
+
+    <!-- Composite Scale Bar -->
+    <g id="scale_bar">
+      <rect x="92" y="346" width="116" height="36" rx="5" fill="#ffffff" fill-opacity="0.80" stroke="#cbd5e1" stroke-width="0.8"/>
+      <line x1="104" y1="371" x2="196" y2="371" stroke="#1e293b" stroke-width="2.5"/>
+      <line x1="104" y1="366" x2="104" y2="372" stroke="#1e293b" stroke-width="1.5"/>
+      <line x1="196" y1="366" x2="196" y2="372" stroke="#1e293b" stroke-width="1.5"/>
+      <text x="150" y="363" text-anchor="middle" class="sans" font-size="11" font-weight="600" fill="#1e293b">2 km</text>
+    </g>
   </g>
-  <g id="map.main">
-   <g id="patch_2">
-    <path d="M 98.944 283.392 
-L 336.512 283.392 
-L 336.512 62.208 
-L 98.944 62.208 
-z
-" style="fill: #ffffff"/>
-   </g>
-   <g id="PathCollection_1">
-    <defs>
-     <path id="m6a9e877cc3" d="M 0 4.1833 
-C 1.109424 4.1833 2.173559 3.742521 2.95804 2.95804 
-C 3.742521 2.173559 4.1833 1.109424 4.1833 0 
-C 4.1833 -1.109424 3.742521 -2.173559 2.95804 -2.95804 
-C 2.173559 -3.742521 1.109424 -4.1833 0 -4.1833 
-C -1.109424 -4.1833 -2.173559 -3.742521 -2.95804 -2.95804 
-C -3.742521 -2.173559 -4.1833 -1.109424 -4.1833 0 
-C -4.1833 1.109424 -3.742521 2.173559 -2.95804 2.95804 
-C -2.173559 3.742521 -1.109424 4.1833 0 4.1833 
-z
-" style="stroke: #367ca4"/>
-    </defs>
-    <g clip-path="url(#p351ce01078)">
-     <use xlink:href="#m6a9e877cc3" x="131.712" y="250.624" style="fill: #367ca4; stroke: #367ca4"/>
-     <use xlink:href="#m6a9e877cc3" x="213.632" y="168.704" style="fill: #367ca4; stroke: #367ca4"/>
-     <use xlink:href="#m6a9e877cc3" x="295.552" y="217.856" style="fill: #367ca4; stroke: #367ca4"/>
-    </g>
-   </g>
-   <g id="PathCollection_2">
-    <defs>
-     <path id="m73b7c43f8b" d="M 0 4.1833 
-C 1.109424 4.1833 2.173559 3.742521 2.95804 2.95804 
-C 3.742521 2.173559 4.1833 1.109424 4.1833 0 
-C 4.1833 -1.109424 3.742521 -2.173559 2.95804 -2.95804 
-C 2.173559 -3.742521 1.109424 -4.1833 0 -4.1833 
-C -1.109424 -4.1833 -2.173559 -3.742521 -2.95804 -2.95804 
-C -3.742521 -2.173559 -4.1833 -1.109424 -4.1833 0 
-C -4.1833 1.109424 -3.742521 2.173559 -2.95804 2.95804 
-C -2.173559 3.742521 -1.109424 4.1833 0 4.1833 
-z
-" style="stroke: #a87535"/>
-    </defs>
-    <g clip-path="url(#p351ce01078)">
-     <use xlink:href="#m73b7c43f8b" x="164.48" y="135.936" style="fill: #a87535; stroke: #a87535"/>
-     <use xlink:href="#m73b7c43f8b" x="262.784" y="119.552" style="fill: #a87535; stroke: #a87535"/>
-    </g>
-   </g>
-   <g id="matplotlib.axis_1">
-    <g id="xtick_1">
-     <g id="line2d_1">
-      <defs>
-       <path id="m3629257e72" d="M 0 0 
-L 0 3.5 
-" style="stroke: #000000; stroke-width: 0.8"/>
-      </defs>
-      <g>
-       <use xlink:href="#m3629257e72" x="131.712" y="283.392" style="stroke: #000000; stroke-width: 0.8"/>
-      </g>
-     </g>
-     <g id="text_1">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: middle" x="131.712" y="297.989656" transform="rotate(-0 131.712 297.989656)">0.0</text>
-     </g>
-    </g>
-    <g id="xtick_2">
-     <g id="line2d_2">
-      <g>
-       <use xlink:href="#m3629257e72" x="172.672" y="283.392" style="stroke: #000000; stroke-width: 0.8"/>
-      </g>
-     </g>
-     <g id="text_2">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: middle" x="172.672" y="297.989656" transform="rotate(-0 172.672 297.989656)">0.5</text>
-     </g>
-    </g>
-    <g id="xtick_3">
-     <g id="line2d_3">
-      <g>
-       <use xlink:href="#m3629257e72" x="213.632" y="283.392" style="stroke: #000000; stroke-width: 0.8"/>
-      </g>
-     </g>
-     <g id="text_3">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: middle" x="213.632" y="297.989656" transform="rotate(-0 213.632 297.989656)">1.0</text>
-     </g>
-    </g>
-    <g id="xtick_4">
-     <g id="line2d_4">
-      <g>
-       <use xlink:href="#m3629257e72" x="254.592" y="283.392" style="stroke: #000000; stroke-width: 0.8"/>
-      </g>
-     </g>
-     <g id="text_4">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: middle" x="254.592" y="297.989656" transform="rotate(-0 254.592 297.989656)">1.5</text>
-     </g>
-    </g>
-    <g id="xtick_5">
-     <g id="line2d_5">
-      <g>
-       <use xlink:href="#m3629257e72" x="295.552" y="283.392" style="stroke: #000000; stroke-width: 0.8"/>
-      </g>
-     </g>
-     <g id="text_5">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: middle" x="295.552" y="297.989656" transform="rotate(-0 295.552 297.989656)">2.0</text>
-     </g>
-    </g>
-    <g id="xtick_6">
-     <g id="line2d_6">
-      <g>
-       <use xlink:href="#m3629257e72" x="336.512" y="283.392" style="stroke: #000000; stroke-width: 0.8"/>
-      </g>
-     </g>
-     <g id="text_6">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: middle" x="336.512" y="297.989656" transform="rotate(-0 336.512 297.989656)">2.5</text>
-     </g>
-    </g>
-    <g id="text_7">
-     <text style="font-size: 10px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: middle" x="217.728" y="311.990437" transform="rotate(-0 217.728 311.990437)">Synthetic X</text>
-    </g>
-   </g>
-   <g id="matplotlib.axis_2">
-    <g id="ytick_1">
-     <g id="line2d_7">
-      <defs>
-       <path id="me4a3d85856" d="M 0 0 
-L -3.5 0 
-" style="stroke: #000000; stroke-width: 0.8"/>
-      </defs>
-      <g>
-       <use xlink:href="#me4a3d85856" x="98.944" y="250.624" style="stroke: #000000; stroke-width: 0.8"/>
-      </g>
-     </g>
-     <g id="text_8">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: end" x="91.944" y="254.422828" transform="rotate(-0 91.944 254.422828)">0.0</text>
-     </g>
-    </g>
-    <g id="ytick_2">
-     <g id="line2d_8">
-      <g>
-       <use xlink:href="#me4a3d85856" x="98.944" y="209.664" style="stroke: #000000; stroke-width: 0.8"/>
-      </g>
-     </g>
-     <g id="text_9">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: end" x="91.944" y="213.462828" transform="rotate(-0 91.944 213.462828)">0.5</text>
-     </g>
-    </g>
-    <g id="ytick_3">
-     <g id="line2d_9">
-      <g>
-       <use xlink:href="#me4a3d85856" x="98.944" y="168.704" style="stroke: #000000; stroke-width: 0.8"/>
-      </g>
-     </g>
-     <g id="text_10">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: end" x="91.944" y="172.502828" transform="rotate(-0 91.944 172.502828)">1.0</text>
-     </g>
-    </g>
-    <g id="ytick_4">
-     <g id="line2d_10">
-      <g>
-       <use xlink:href="#me4a3d85856" x="98.944" y="127.744" style="stroke: #000000; stroke-width: 0.8"/>
-      </g>
-     </g>
-     <g id="text_11">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: end" x="91.944" y="131.542828" transform="rotate(-0 91.944 131.542828)">1.5</text>
-     </g>
-    </g>
-    <g id="ytick_5">
-     <g id="line2d_11">
-      <g>
-       <use xlink:href="#me4a3d85856" x="98.944" y="86.784" style="stroke: #000000; stroke-width: 0.8"/>
-      </g>
-     </g>
-     <g id="text_12">
-      <text style="font-size: 10px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: end" x="91.944" y="90.582828" transform="rotate(-0 91.944 90.582828)">2.0</text>
-     </g>
-    </g>
-    <g id="text_13">
-     <text style="font-size: 10px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: middle" x="69.638531" y="172.8" transform="rotate(-90 69.638531 172.8)">Synthetic Y</text>
-    </g>
-   </g>
-   <g id="patch_3">
-    <path d="M 98.944 283.392 
-L 98.944 62.208 
-" style="fill: none; stroke: #000000; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
-   </g>
-   <g id="patch_4">
-    <path d="M 336.512 283.392 
-L 336.512 62.208 
-" style="fill: none; stroke: #000000; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
-   </g>
-   <g id="patch_5">
-    <path d="M 98.944 283.392 
-L 336.512 283.392 
-" style="fill: none; stroke: #000000; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
-   </g>
-   <g id="patch_6">
-    <path d="M 98.944 62.208 
-L 336.512 62.208 
-" style="fill: none; stroke: #000000; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
-   </g>
+
+  <!-- Map frame border & ticks -->
+  <rect x="76" y="76" width="456" height="320" fill="none" stroke="#334155" stroke-width="1.2"/>
+  <g class="sans tick" text-anchor="middle">
+    <line x1="76" y1="396" x2="76" y2="401" stroke="#334155"/>
+    <text x="76" y="415">0</text>
+    <line x1="167.2" y1="396" x2="167.2" y2="401" stroke="#334155"/>
+    <text x="167.2" y="415">2</text>
+    <line x1="258.4" y1="396" x2="258.4" y2="401" stroke="#334155"/>
+    <text x="258.4" y="415">4</text>
+    <line x1="349.6" y1="396" x2="349.6" y2="401" stroke="#334155"/>
+    <text x="349.6" y="415">6</text>
+    <line x1="440.8" y1="396" x2="440.8" y2="401" stroke="#334155"/>
+    <text x="440.8" y="415">8</text>
+    <line x1="532" y1="396" x2="532" y2="401" stroke="#334155"/>
+    <text x="532" y="415">10</text>
   </g>
-  <g id="title">
-   <text style="font-size: 17px; font-family: 'DejaVu Sans'; text-anchor: middle; fill: #263e52" x="259.2" y="33.653344" transform="rotate(-0 259.2 33.653344)">Editable GIS figure</text>
+  <g class="sans tick" text-anchor="end">
+    <line x1="71" y1="396" x2="76" y2="396" stroke="#334155"/>
+    <text x="67" y="400">0</text>
+    <line x1="71" y1="304.6" x2="76" y2="304.6" stroke="#334155"/>
+    <text x="67" y="308.6">2</text>
+    <line x1="71" y1="213.1" x2="76" y2="213.1" stroke="#334155"/>
+    <text x="67" y="217.1">4</text>
+    <line x1="71" y1="121.7" x2="76" y2="121.7" stroke="#334155"/>
+    <text x="67" y="125.7">6</text>
   </g>
-  <g id="text_14">
-   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start; fill: #626c76" x="62.208" y="328.32" transform="rotate(-0 62.208 328.32)">SYNTHETIC DEMO / No measured locations</text>
-  </g>
+  <text x="304" y="438" text-anchor="middle" class="sans axis-label">Synthetic X (km)</text>
+  <text x="32" y="236" text-anchor="middle" class="sans axis-label" transform="rotate(-90 32 236)">Synthetic Y (km)</text>
+
+  <!-- Legend (top right) -->
   <g id="legend">
-   <g id="patch_7">
-    <path d="M 395.984 148.608 
-L 468.466812 148.608 
-Q 470.466812 148.608 470.466812 146.608 
-L 470.466812 117.606438 
-Q 470.466812 115.606438 468.466812 115.606438 
-L 395.984 115.606438 
-Q 393.984 115.606438 393.984 117.606438 
-L 393.984 146.608 
-Q 393.984 148.608 395.984 148.608 
-z
-" style="fill: #ffffff; opacity: 0.8; stroke: #cccccc; stroke-linejoin: miter"/>
-   </g>
-   <g id="PathCollection_3">
-    <g>
-     <use xlink:href="#m6a9e877cc3" x="407.984" y="124.579875" style="fill: #367ca4; stroke: #367ca4"/>
-    </g>
-   </g>
-   <g id="text_15">
-    <text style="font-size: 10px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start" x="425.984" y="127.204875" transform="rotate(-0 425.984 127.204875)">Group A</text>
-   </g>
-   <g id="PathCollection_4">
-    <g>
-     <use xlink:href="#m73b7c43f8b" x="407.984" y="139.580656" style="fill: #a87535; stroke: #a87535"/>
-    </g>
-   </g>
-   <g id="text_16">
-    <text style="font-size: 10px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start" x="425.984" y="142.205656" transform="rotate(-0 425.984 142.205656)">Group B</text>
-   </g>
+    <rect x="562" y="76" width="166" height="96" rx="6" fill="#ffffff" fill-opacity="0.94" stroke="#cbd5e1" stroke-width="1"/>
+    <text x="576" y="96" class="sans" font-size="11.5" font-weight="700" fill="#1e293b">Layers</text>
+    <rect x="576" y="106" width="18" height="10" fill="#ffffff" stroke="#1e3a5f" stroke-width="1.6"/>
+    <text x="604" y="115" class="sans" font-size="11" fill="#334155">Study zone</text>
+    <circle cx="585" cy="133" r="5" fill="#d97706" stroke="#ffffff" stroke-width="1.2"/>
+    <text x="604" y="137" class="sans" font-size="11" fill="#334155">Sites A</text>
+    <polygon points="585,148 590,158 580,158" fill="#b91c1c" stroke="#ffffff" stroke-width="1.1"/>
+    <text x="604" y="157" class="sans" font-size="11" fill="#334155">Sites B</text>
   </g>
- </g>
- <defs>
-  <clipPath id="p351ce01078">
-   <rect x="98.944" y="62.208" width="237.568" height="221.184"/>
-  </clipPath>
- </defs>
+
+  <!-- Colorbar (bottom right) -->
+  <g id="colorbar">
+    <rect x="562" y="200" width="18" height="196" fill="url(#cbarGrad)" stroke="#334155" stroke-width="0.9"/>
+    <g class="sans tick" text-anchor="start">
+      <line x1="580" y1="396" x2="585" y2="396" stroke="#334155"/>
+      <text x="590" y="400">120</text>
+      <line x1="580" y1="330.7" x2="585" y2="330.7" stroke="#334155"/>
+      <text x="590" y="334.7">145</text>
+      <line x1="580" y1="265.3" x2="585" y2="265.3" stroke="#334155"/>
+      <text x="590" y="269.3">170</text>
+      <line x1="580" y1="200" x2="585" y2="200" stroke="#334155"/>
+      <text x="590" y="204">195</text>
+    </g>
+    <text x="646" y="298" text-anchor="middle" class="sans axis-label" transform="rotate(-90 646 298)">Synthetic index (units)</text>
+  </g>
+
+  <!-- Footer watermark -->
+  <text x="76" y="472" class="sans" font-size="11" fill="#64748b">SYNTHETIC DEMO / No measured geographic locations</text>
 </svg>
